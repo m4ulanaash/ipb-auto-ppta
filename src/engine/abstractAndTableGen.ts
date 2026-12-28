@@ -172,10 +172,10 @@ export function composeAbstract2026(fields: AbstractBuilderFields): GeneratedAbs
     );
   }
   if (/\([A-Z][A-Za-zÀ-ÿ\s.&-]+(?:19|20)\d{2}[a-z]?\)/.test(paragraph)) {
-    warnings.push('Terdeteksi sitasi pustaka di dalam abstrak — PPTA melarang sitasi pada abstrak.');
+    warnings.push('Terdeteksi sitasi pustaka di dalam abstrak, PPTA melarang sitasi pada abstrak.');
   }
   if (/\b(Tabel|Table|Gambar|Figure)\s+\d+/i.test(paragraph)) {
-    warnings.push('Terdeteksi acuan Tabel/Gambar di dalam abstrak — tidak diperbolehkan oleh PPTA.');
+    warnings.push('Terdeteksi acuan Tabel/Gambar di dalam abstrak, tidak diperbolehkan oleh PPTA.');
   }
 
   const suggestedKeywords = extractKeywordsPpta(fields.title, paragraph, fields.language, 5);
@@ -500,6 +500,7 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
 
   const headerRow = new TableRow({
     tableHeader: true,
+    cantSplit: true,
     children: spec.headers.map((h, ci) =>
       new TableCell({
         borders: {
@@ -526,6 +527,7 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
   const dataRows = spec.rows.map((row, ri) => {
     const isLast = ri === spec.rows.length - 1;
     return new TableRow({
+      cantSplit: true,
       children: spec.headers.map((_, ci) =>
         new TableCell({
           borders: {
@@ -591,6 +593,8 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
   return [
     new Paragraph({
       alignment: AlignmentType.CENTER,
+      keepNext: true,
+      keepLines: true,
       indent: { firstLine: 0, left: 0 },
       spacing: { before: 240, after: 60, line: 240 },
       children: [

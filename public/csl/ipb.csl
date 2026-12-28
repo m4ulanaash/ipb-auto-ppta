@@ -1,12 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?>
-<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="sort-only" default-locale="id-ID">
+﻿<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="sort-only" initialize-with-hyphen="false" default-locale="id-ID">
   <info>
-    <title>Institut Pertanian Bogor: Pedoman Penyajian Tugas Akhir 2026 (Indonesian)</title>
-    <id>http://www.zotero.org/styles/institut-pertanian-bogor</id>
-    <link href="http://www.zotero.org/styles/institut-pertanian-bogor" rel="self"/>
+    <title>Institut Pertanian Bogor: Pedoman Penyajian Tugas Akhir (Bahasa Indonesia)</title>
+    <title-short>IPB PPTA</title-short>
+    <id>https://github.com/bennyistanto/csl-ipb/ipb.csl</id>
+    <link href="https://raw.githubusercontent.com/bennyistanto/csl-ipb/master/ipb.csl" rel="self"/>
     <link href="http://www.zotero.org/styles/apa" rel="template"/>
-    <link href="http://ppki.staff.ipb.ac.id/unduhan/" rel="documentation"/>
-    <link href="https://drive.google.com/file/d/0B0YEuQotqd_BQVpkR0lHNHctSHM/view" rel="documentation"/>
+    <link href="https://dtptp.ipb.ac.id/ppta-ipb/" rel="documentation"/>
     <author>
       <name>Auriza Rahmad Akbar</name>
       <email>auriza@apps.ipb.ac.id</email>
@@ -17,8 +17,7 @@
     </author>
     <category citation-format="author-date"/>
     <category field="science"/>
-    <summary>IPB PPTA 2026 author-date style based on CSE 9th edition.</summary>
-    <updated>2026-10-09T00:00:00+07:00</updated>
+    <updated>2026-10-21T16:00:00+07:00</updated>
     <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
   </info>
   <locale xml:lang="id">
@@ -276,7 +275,7 @@
   </macro>
   <macro name="author">
     <names variable="author" delimiter=", ">
-      <name delimiter-precedes-last="always" initialize-with="" name-as-sort-order="all" sort-separator=" "/>
+      <name delimiter-precedes-last="always" delimiter-precedes-et-al="always" initialize-with="" name-as-sort-order="all" sort-separator=" "/>
       <et-al font-style="italic"/>
       <label form="long" prefix=", " strip-periods="true"/>
       <substitute>
@@ -284,6 +283,20 @@
         <text variable="title"/>
       </substitute>
     </names>
+  </macro>
+  <macro name="author-bib">
+    <!-- organization as author: abbreviation in author, full name in Extra as "Authority: <full name>" -->
+    <choose>
+      <if variable="authority">
+        <group delimiter=" ">
+          <text macro="author" prefix="[" suffix="]"/>
+          <text variable="authority"/>
+        </group>
+      </if>
+      <else>
+        <text macro="author"/>
+      </else>
+    </choose>
   </macro>
   <macro name="author-short">
     <names variable="author">
@@ -320,6 +333,16 @@
       </if>
     </choose>
   </macro>
+  <macro name="accessed-date">
+    <group prefix="[" suffix="]" delimiter=" ">
+      <text term="accessed"/>
+      <date variable="accessed" delimiter=" ">
+        <date-part name="year"/>
+        <date-part name="month" form="short"/>
+        <date-part name="day"/>
+      </date>
+    </group>
+  </macro>
   <macro name="title">
     <group delimiter=" ">
       <choose>
@@ -341,8 +364,13 @@
     </group>
   </macro>
   <macro name="publisher">
+    <!-- PPTA: no place of publication, except for theses and reports ("Bogor: Institut Pertanian Bogor") -->
     <group delimiter=": ">
-      <text variable="publisher-place"/>
+      <choose>
+        <if type="thesis report" match="any">
+          <text variable="publisher-place"/>
+        </if>
+      </choose>
       <text variable="publisher" suffix="."/>
     </group>
   </macro>
@@ -364,9 +392,13 @@
   </macro>
   <macro name="year-date">
     <group delimiter=" ">
-      <date variable="issued" delimiter=" ">
-        <date-part name="year"/>
-      </date>
+      <group>
+        <!-- year-suffix written out so it sits next to the year: 2023a, not 2023 a -->
+        <date variable="issued">
+          <date-part name="year"/>
+        </date>
+        <text variable="year-suffix"/>
+      </group>
       <choose>
         <if type="patent article-newspaper webpage" match="any">
           <date variable="issued" delimiter=" ">
@@ -388,30 +420,32 @@
     </group>
   </macro>
   <macro name="year">
-    <group delimiter=" ">
-      <date variable="issued" delimiter=" ">
+    <group>
+      <date variable="issued">
         <date-part name="year"/>
       </date>
+      <text variable="year-suffix"/>
     </group>
   </macro>
   <macro name="volume">
     <choose>
       <if is-numeric="volume">
-        <group>
-          <text term="volume"/>
+        <group delimiter=" ">
+          <text value="Vol"/>
           <number variable="volume"/>
         </group>
       </if>
       <else>
-        <text variable="volume" prefix="Volume "/>
+        <text variable="volume" prefix="Vol "/>
       </else>
     </choose>
   </macro>
   <macro name="edition">
     <choose>
       <if is-numeric="edition">
-        <group>
-          <text term="edition"/>
+        <group delimiter=" ">
+          <!-- PPTA: "Ed 2" -->
+          <text value="Ed"/>
           <number variable="edition"/>
         </group>
       </if>
@@ -426,7 +460,8 @@
         <number variable="issue" prefix="(" suffix=")"/>
       </if>
       <else>
-        <text variable="issue" prefix=" "/>
+        <!-- PPTA: 4(3 Supl 1) -->
+        <text variable="issue" prefix="(" suffix=")"/>
       </else>
     </choose>
   </macro>
@@ -449,7 +484,7 @@
       </else>
     </choose>
   </macro>
-  <citation et-al-min="3" et-al-use-first="1" disambiguate-add-year-suffix="true" disambiguate-add-givenname="true">
+  <citation et-al-min="3" et-al-use-first="1" disambiguate-add-year-suffix="true">
     <sort>
       <key macro="year"/>
       <key macro="author-short"/>
@@ -466,10 +501,11 @@
     <sort>
       <key macro="author"/>
       <key macro="year-date"/>
+      <key variable="title"/>
     </sort>
     <layout>
       <group suffix="." delimiter=". ">
-        <text macro="author"/>
+        <text macro="author-bib"/>
         <text macro="year-date"/>
         <text macro="title"/>
       </group>
@@ -483,7 +519,7 @@
               <text macro="editor" suffix="."/>
             </group>
             <text prefix=" " macro="publisher"/>
-            <text variable="page" prefix="hlm "/>
+            <text variable="page" prefix=" hlm "/>
             <text variable="original-title" font-style="italic" prefix=" Terjemahan dari: " suffix="."/>
             <text variable="note" prefix=" Ed ke-" suffix="."/>
           </if>
@@ -492,31 +528,55 @@
               <group delimiter=" ">
                 <text term="in" suffix=":" text-case="capitalize-first"/>
                 <text macro="editor" suffix="."/>
-                <text variable="container-title" font-style="italic" suffix="."/>
-                <!--<choose>
-                  <if variable="accessed">
-                    <text term="internet" prefix="[" suffix="]"/>
-                  </if
-                </choose>-->
-              </group>
-              <text macro="volume" suffix="."/>
-              <text macro="edition"/>
-              <group suffix="." delimiter=". ">
                 <choose>
                   <if type="paper-conference">
-                    <group delimiter="; ">
-                      <text variable="event" font-style="italic"/>
+                    <!-- PPTA: Title of publication or meeting; date; city, country. -->
+                    <group delimiter="; " suffix=".">
+                      <group delimiter=". ">
+                        <text variable="container-title" font-style="italic"/>
+                        <text variable="event" font-style="italic"/>
+                      </group>
                       <date variable="event-date" delimiter=" ">
                         <date-part name="year" suffix=" "/>
-                        <date-part name="month" form="short" suffix=" "/>
+                        <date-part name="month" form="short" strip-periods="true" suffix=" "/>
                         <date-part name="day"/>
                       </date>
                       <text variable="event-place"/>
                     </group>
                   </if>
+                  <else>
+                    <text variable="container-title" font-style="italic" suffix="."/>
+                  </else>
                 </choose>
+              </group>
+              <text macro="volume" suffix="."/>
+              <text macro="edition"/>
+              <group suffix="." delimiter=". ">
                 <text macro="publisher"/>
-                <text macro="pages"/>
+                <!-- PPTA: pages; [accessed date]. URL. -->
+                <group delimiter="; ">
+                  <text macro="pages"/>
+                  <choose>
+                    <if variable="URL">
+                      <choose>
+                        <if variable="DOI" match="none">
+                          <text macro="accessed-date"/>
+                        </if>
+                      </choose>
+                    </if>
+                  </choose>
+                </group>
+                <!-- abstract number: Extra "Number: <n>" -->
+                <choose>
+                  <if type="paper-conference">
+                    <text variable="number" prefix="No abstrak "/>
+                  </if>
+                </choose>
+                <choose>
+                  <if variable="DOI" match="none">
+                    <text variable="URL"/>
+                  </if>
+                </choose>
               </group>
             </group>
           </else-if>
@@ -533,29 +593,54 @@
           </else-if>
           <else>
             <text variable="original-title" prefix=" [" suffix="]."/>
-            <group prefix=" " suffix=".">
+            <group prefix=" " suffix="." delimiter=". ">
+              <group>
               <text variable="container-title" form="short" font-style="italic" strip-periods="true" suffix="."/>
               <choose>
-                <!-- <if variable="status"> -->
-                <if variable="volume issue" match="none">
-                  <text term="forthcoming" prefix=", "/>
-                </if>
-                <else>
+                <if variable="volume issue page" match="any">
                   <text variable="volume" prefix=" "/>
                   <text macro="issue"/>
-                  <text variable="page" prefix=":"/>
-                  <text variable="DOI" prefix=". doi:"/>
-                </else>
+                  <choose>
+                    <if variable="volume issue" match="any">
+                      <text variable="page" prefix=":"/>
+                    </if>
+                    <else>
+                      <text variable="page" prefix=" "/>
+                    </else>
+                  </choose>
+                </if>
+                <else-if type="article-journal" variable="container-title" match="all">
+                  <!-- accepted but not yet published: a journal article with no volume, issue or pages -->
+                  <text term="forthcoming" prefix=", "/>
+                </else-if>
               </choose>
+              </group>
+              <choose>
+                <if variable="DOI">
+                  <!-- PPTA: no access date for journal articles -->
+                  <text variable="DOI" prefix="doi:"/>
+                </if>
+              </choose>
+              <!-- reprinted article: Extra "References: <journal. year;volume(issue):pages>" -->
+              <text variable="references" prefix="Cetak ulang dalam "/>
             </group>
           </else>
         </choose>
       </group>
       <choose>
         <if variable="DOI" match="none">
-          <text macro="access"/>
+          <choose>
+            <if type="chapter paper-conference entry-dictionary entry-encyclopedia" match="none">
+              <text macro="access"/>
+            </if>
+          </choose>
         </if>
+        <else-if type="bill book graphic legal_case legislation motion_picture report song thesis chapter paper-conference entry-dictionary entry-encyclopedia review review-book" match="any">
+          <!-- books, chapters, proceedings and reports also print their DOI; every other type prints it in the journal branch -->
+          <text variable="DOI" prefix=" doi:" suffix="."/>
+        </else-if>
       </choose>
     </layout>
   </bibliography>
 </style>
+

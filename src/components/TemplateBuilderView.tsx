@@ -1,30 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { saveAs } from 'file-saver';
 import {
-  BookMarked,
-  Bot,
-  CheckCircle2,
+  Check,
   Copy,
   Download,
-  Eye,
-  FileArchive,
-  FileJson,
-  FileText,
+  FileDown,
   FileUp,
-  Globe,
-  GraduationCap,
-  Languages,
   Loader2,
   Plus,
-  Printer,
-  RotateCcw,
   Search,
-  Sparkles,
-  Table2,
   Trash2,
-  Upload,
-  UserCheck,
-  Users,
+  X,
 } from 'lucide-react';
 import { searchReferencesByQuery } from '../engine/crossrefClient';
 import {
@@ -36,6 +23,7 @@ import {
 import {
   PptaTemplateData,
   generatePptaTemplateDocx,
+  getBlankTemplateData,
   getDefaultChaptersForTemplate,
   getDefaultTemplateData,
 } from '../engine/pptaGenerator';
@@ -58,49 +46,90 @@ import {
   formatInTextCitationCSE,
   sortKeywordsAlphabetically,
 } from '../engine/pptaRules';
+import { GeneratedDocxPreview } from './GeneratedDocxPreviewModal';
 
-type BuilderStep = 'meta' | 'ai_approval' | 'front2026' | 'chapters' | 'references';
-type PreviewPage = 'cover' | 'declaration' | 'highlights' | 'abstract' | 'approval' | 'chapter1' | 'bibliography';
+type WizardScreen = 1 | 2 | 3;
+type FormSection =
+  | 'identity'
+  | 'approval'
+  | 'summary'
+  | 'chapters'
+  | 'references'
+  | 'biography';
 
-const STORAGE_KEY = 'ipb_auto_ppta_2026_state_v1';
+const DRAFT_STORAGE_KEY = 'ipb_auto_ppta_2026_clean_draft_v2';
+
+const TEMPLATE_GROUPS = [
+  { cat: 'thesis', label: 'Skripsi, Tesis, dan Disertasi' },
+  { cat: 'seminar', label: 'Proposal Kolokium dan Makalah Seminar' },
+  { cat: 'prototype', label: 'Prototipe' },
+  { cat: 'project', label: 'Proyek' },
+  { cat: 'group', label: 'Tugas Akhir Berkelompok' },
+] as const;
+
+const TEMPLATE_HINTS: Record<DocumentTemplateId, string> = {
+  skripsi_saintek: '4 sampai 5 bab (Tinjauan Pustaka opsional), Abstrak & Abstrak Grafis',
+  skripsi_sosek: '5 bab (Tinjauan Pustaka wajib), Abstrak & Abstrak Grafis',
+  tesis_m1: 'Format buku utuh 5 bab (1 penelitian), Ringkasan & Ringkasan Visual',
+  tesis_m2: 'Kumpulan bab per artikel/topik penelitian, Ringkasan & Ringkasan Visual',
+  disertasi_m1: 'Format buku utuh 5 bab (1 penelitian), Ringkasan & Ringkasan Visual',
+  disertasi_m2: 'Rangkaian minimal 3 artikel/publikasi, Ringkasan & Ringkasan Visual',
+  kolokium_sempro: 'Usulan penelitian sebelum kolokium, Abstrak & Abstrak Grafis',
+  makalah_semhas: 'Format makalah untuk seminar hasil, Abstrak & Abstrak Grafis',
+  prototipe_software: '2 bab (Deskripsi Perangkat Lunak + Simpulan), Ringkasan & Ringkasan Visual',
+  prototipe_fisik: '2 bab (Deskripsi Prototipe Fisik + Simpulan), Ringkasan & Ringkasan Visual',
+  prototipe_desain: '2 bab (Deskripsi Desain + Simpulan), Ringkasan & Ringkasan Visual',
+  proyek_bisnis: '2 bab (Deskripsi Rencana Bisnis + Simpulan), Ringkasan & Ringkasan Visual',
+  proyek_kebijakan: '2 bab (Deskripsi Risalah Kebijakan + Simpulan), Ringkasan & Ringkasan Visual',
+  proyek_multimedia: '2 bab (Deskripsi Produk Multimedia + Simpulan), Ringkasan & Ringkasan Visual',
+  proyek_kasus: '5 bab studi kasus, Ringkasan & Ringkasan Visual',
+  ta_kelompok: 'Format tim mahasiswa, Ringkasan & Ringkasan Visual',
+};
+
+const INPUT_CLASS =
+  'mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 transition focus:border-[#0B2545] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545]/10';
 
 export const TemplateBuilderView: React.FC = () => {
   const [data, setData] = useState<PptaTemplateData>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return { ...getDefaultTemplateData(), ...parsed };
+        return { ...getBlankTemplateData(), ...parsed };
       }
     } catch {
       // ignore storage errors
     }
-    return getDefaultTemplateData();
+    return getBlankTemplateData('skripsi_saintek', 'id');
   });
 
-  const [step, setStep] = useState<BuilderStep>('meta');
-  const [previewPage, setPreviewPage] = useState<PreviewPage>('cover');
-  const [downloading, setDownloading] = useState(false);
+  const [screen, setScreen] = useState<WizardScreen>(1);
+  const [section, setSection] = useState<FormSection>('identity');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showSup3, setShowSup3] = useState(() => Boolean(data.supervisor3Name?.trim()));
+
+  const [downloadingDocx, setDownloadingDocx] = useState(false);
   const [downloadingLatex, setDownloadingLatex] = useState(false);
-  const [translatingAbs, setTranslatingAbs] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const bibFileInputRef = useRef<HTMLInputElement>(null);
-  const jsonFileInputRef = useRef<HTMLInputElement>(null);
-  const [bibImportStatus, setBibImportStatus] = useState<string | null>(null);
-  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+
   const [crQuery, setCrQuery] = useState('');
   const [crLoading, setCrLoading] = useState(false);
   const [crError, setCrError] = useState<string | null>(null);
   const [crResults, setCrResults] = useState<ReferenceEntry[]>([]);
   const [crAddedIds, setCrAddedIds] = useState<Record<string, boolean>>({});
 
+  const bibFileInputRef = useRef<HTMLInputElement>(null);
+  const jsonFileInputRef = useRef<HTMLInputElement>(null);
+
   const [newRef, setNewRef] = useState<Omit<ReferenceEntry, 'id'>>({
     type: 'journal',
     authors: '',
-    year: '2025',
+    year: '',
     title: '',
     source: '',
-    city: 'Bogor (ID)',
+    city: '',
     volume: '',
     issue: '',
     pages: '',
@@ -108,34 +137,30 @@ export const TemplateBuilderView: React.FC = () => {
     accessedDate: '',
   });
 
-  // Auto-save to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data));
     } catch {
       // ignore quota errors
     }
   }, [data]);
 
   const isEn = data.language === 'en';
+  const tpl = PPTA_TEMPLATES[data.templateId];
   const faculty = useMemo(
     () => IPB_FACULTIES.find((f) => f.code === data.facultyCode) || IPB_FACULTIES[0],
     [data.facultyCode],
   );
-  const tpl = PPTA_TEMPLATES[data.templateId];
 
   const primaryTitle = isEn ? data.titleEn : data.titleId;
-  const titleContentWords = useMemo(
+  const titleWords = useMemo(
     () => countContentWordsExcludingPrepositions(primaryTitle),
     [primaryTitle],
   );
-  const gaTitleText = isEn ? data.graphicalAbstractTitleEn : data.graphicalAbstractTitleId;
-  const gaTitleWords = useMemo(
-    () => countContentWordsExcludingPrepositions(gaTitleText),
-    [gaTitleText],
-  );
-  const abstractIdWords = useMemo(() => countWords(data.abstractId), [data.abstractId]);
-  const abstractEnWords = useMemo(() => countWords(data.abstractEn), [data.abstractEn]);
+  const gaTitle = isEn ? data.graphicalAbstractTitleEn : data.graphicalAbstractTitleId;
+  const gaWords = useMemo(() => countContentWordsExcludingPrepositions(gaTitle), [gaTitle]);
+  const absIdWords = useMemo(() => countWords(data.abstractId), [data.abstractId]);
+  const absEnWords = useMemo(() => countWords(data.abstractEn), [data.abstractEn]);
   const sortedKwId = useMemo(() => sortKeywordsAlphabetically(data.keywordsId), [data.keywordsId]);
   const sortedKwEn = useMemo(() => sortKeywordsAlphabetically(data.keywordsEn), [data.keywordsEn]);
   const sortedRefs = useMemo(
@@ -146,17 +171,24 @@ export const TemplateBuilderView: React.FC = () => {
     [data.references],
   );
 
+  const flashStatus = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(null), 3500);
+  };
+
   const handleTemplateOrLangChange = (
     nextTplId: DocumentTemplateId,
     nextLang: DocumentLanguage,
   ) => {
     const spec = PPTA_TEMPLATES[nextTplId];
+    const nextFac = IPB_FACULTIES.find((f) => f.code === spec.defaultFacultyCode);
     setData((prev) => ({
       ...prev,
       templateId: nextTplId,
       language: nextLang,
-      facultyCode:
-        nextTplId !== prev.templateId ? spec.defaultFacultyCode : prev.facultyCode,
+      facultyCode: nextTplId !== prev.templateId ? spec.defaultFacultyCode : prev.facultyCode,
+      degreeName:
+        nextTplId !== prev.templateId && nextFac ? nextFac.defaultDegree : prev.degreeName,
       chapters: getDefaultChaptersForTemplate(nextTplId, nextLang, prev.includeTinjauanPustaka),
     }));
   };
@@ -169,92 +201,17 @@ export const TemplateBuilderView: React.FC = () => {
     }));
   };
 
-  const handleUpdateSubchapter = (
-    chId: string,
-    subId: string,
-    field: 'title' | 'body',
-    value: string,
-  ) => {
-    setData((prev) => ({
-      ...prev,
-      chapters: prev.chapters.map((ch) =>
-        ch.id !== chId
-          ? ch
-          : {
-              ...ch,
-              subchapters: ch.subchapters.map((s) =>
-                s.id !== subId ? s : { ...s, [field]: value },
-              ),
-            },
-      ),
-    }));
-  };
-
-  const handleAddSubchapter = (chId: string) => {
-    setData((prev) => ({
-      ...prev,
-      chapters: prev.chapters.map((ch, idx) =>
-        ch.id !== chId
-          ? ch
-          : {
-              ...ch,
-              subchapters: [
-                ...ch.subchapters,
-                {
-                  id: `sub-${Date.now()}`,
-                  number: `${idx + 1}.${ch.subchapters.length + 1}`,
-                  title: prev.language === 'en' ? 'New Subchapter' : 'Subbab Baru',
-                  body:
-                    prev.language === 'en'
-                      ? 'Write your academic elaboration here following IPB PPTA 2026 standards.'
-                      : 'Tuliskan uraian akademik Anda di sini sesuai standar PPTA IPB 2026.',
-                },
-              ],
-            },
-      ),
-    }));
-  };
-
-  const handleUpdateHighlight = (langKey: 'highlightsId' | 'highlightsEn', idx: number, val: string) => {
-    setData((prev) => {
-      const next = [...prev[langKey]];
-      next[idx] = val;
-      return { ...prev, [langKey]: next };
-    });
-  };
-
-  const handleAddReference = () => {
-    if (!newRef.authors.trim() || !newRef.title.trim()) return;
-    setData((prev) => ({
-      ...prev,
-      references: [...prev.references, { ...newRef, id: `ref-${Date.now()}` }],
-    }));
-    setNewRef({
-      type: newRef.type,
-      authors: '',
-      year: '2025',
-      title: '',
-      source: '',
-      city: 'Bogor (ID)',
-      volume: '',
-      issue: '',
-      pages: '',
-      doiOrUrl: '',
-      accessedDate: '',
-    });
-  };
-
   const handleDownloadDocx = async () => {
-    setDownloading(true);
+    setDownloadingDocx(true);
     try {
       const blob = await generatePptaTemplateDocx(data);
       saveAs(blob, buildSmartFileName(data, 'docx'));
     } finally {
-      setDownloading(false);
+      setDownloadingDocx(false);
     }
   };
 
-  const handleDownloadLatexZip = async () => {
+  const handleDownloadLatex = async () => {
     setDownloadingLatex(true);
     try {
       const blob = await generateOverleafLatexZip(data);
@@ -264,63 +221,54 @@ export const TemplateBuilderView: React.FC = () => {
     }
   };
 
-  const handleImportBibFile = async (file: File | undefined) => {
-    if (!file) return;
-    const text = await file.text();
-    const parsed = parseBibtexToReferences(text);
-    if (parsed.length === 0) {
-      setBibImportStatus('Tidak ditemukan entri BibTeX (@article, @book, dll.) di file tersebut.');
-      return;
-    }
-    setData((prev) => ({ ...prev, references: [...prev.references, ...parsed] }));
-    setBibImportStatus(`Berhasil mengimpor ${parsed.length} referensi BibTeX ke format CSE PPTA IPB!`);
-    setTimeout(() => setBibImportStatus(null), 4000);
-    if (bibFileInputRef.current) bibFileInputRef.current.value = '';
-  };
-
-  const handleExportBib = () => {
-    const bib = exportReferencesToBibtex(data.references);
-    const blob = new Blob([bib], { type: 'text/plain;charset=utf-8' });
-    saveAs(blob, buildSmartFileName(data, 'bib'));
-  };
-
-  const handleReset = () => {
-    const fresh = getDefaultTemplateData();
-    setData(fresh);
-    localStorage.removeItem(STORAGE_KEY);
-  };
-
-  const handleExportJson = () => {
+  const handleExportDraft = () => {
     const payload = JSON.stringify(
-      { version: 'ipb-auto-ppta-2026-v1', exportedAt: new Date().toISOString(), data },
+      { version: 'ipb-auto-ppta-2026-v2', exportedAt: new Date().toISOString(), data },
       null,
       2,
     );
     const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
-    const safeNim = (data.nim || 'Draft').replace(/[^A-Za-z0-9_-]/g, '');
-    saveAs(blob, `Backup_PPTA_IPB_${safeNim}.json`);
-    setBackupStatus('Backup .json berhasil diunduh!');
-    setTimeout(() => setBackupStatus(null), 3500);
+    const safeNim = (data.nim || 'Draf').replace(/[^A-Za-z0-9_-]/g, '');
+    saveAs(blob, `Draf_PPTA_IPB_${safeNim}.json`);
+    flashStatus('Draf tersimpan ke komputer.');
   };
 
-  const handleImportJson = async (file: File | undefined) => {
+  const handleImportDraft = async (file: File | undefined) => {
     if (!file) return;
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
       const restored = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
-      if (!restored || typeof restored !== 'object' || !('titleId' in restored || 'authorName' in restored)) {
-        setBackupStatus('File JSON tidak valid (bukan backup IPB Auto PPTA).');
+      if (!restored || typeof restored !== 'object') {
+        flashStatus('File draf tidak dikenali.');
         return;
       }
-      setData({ ...getDefaultTemplateData(), ...restored });
-      setBackupStatus(`Backup "${file.name}" berhasil dimuat kembali!`);
-      setTimeout(() => setBackupStatus(null), 4000);
+      setData({ ...getBlankTemplateData(), ...restored });
+      setShowSup3(Boolean(restored.supervisor3Name?.trim()));
+      flashStatus(`Draf "${file.name}" berhasil dimuat.`);
     } catch {
-      setBackupStatus('Gagal membaca file backup .json.');
+      flashStatus('Gagal membaca file draf.');
     } finally {
       if (jsonFileInputRef.current) jsonFileInputRef.current.value = '';
     }
+  };
+
+  const handleImportBib = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseBibtexToReferences(text);
+    if (parsed.length === 0) {
+      flashStatus('Tidak ada entri pustaka yang terbaca dari file .bib.');
+      return;
+    }
+    setData((prev) => ({ ...prev, references: [...prev.references, ...parsed] }));
+    flashStatus(`${parsed.length} referensi berhasil diimpor.`);
+    if (bibFileInputRef.current) bibFileInputRef.current.value = '';
+  };
+
+  const handleExportBib = () => {
+    const bib = exportReferencesToBibtex(data.references);
+    saveAs(new Blob([bib], { type: 'text/plain;charset=utf-8' }), buildSmartFileName(data, 'bib'));
   };
 
   const handleCrossrefSearch = async () => {
@@ -330,35 +278,53 @@ export const TemplateBuilderView: React.FC = () => {
     try {
       const items = await searchReferencesByQuery(crQuery);
       setCrResults(items);
-      if (items.length === 0) {
-        setCrError('Tidak ditemukan artikel yang cocok di Crossref.');
-      }
+      if (items.length === 0) setCrError('Artikel tidak ditemukan.');
     } catch (e) {
-      setCrError(e instanceof Error ? e.message : 'Gagal menghubungi Crossref API.');
+      setCrError(e instanceof Error ? e.message : 'Gagal mencari artikel.');
       setCrResults([]);
     } finally {
       setCrLoading(false);
     }
   };
 
-  const handleAddCrossrefResult = (ref: ReferenceEntry) => {
+  const handleAddManualRef = () => {
+    if (!newRef.authors.trim() || !newRef.title.trim()) return;
     setData((prev) => ({
       ...prev,
-      references: [...prev.references, { ...ref, id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` }],
+      references: [...prev.references, { ...newRef, id: `ref-${Date.now()}` }],
     }));
-    setCrAddedIds((prev) => ({ ...prev, [ref.id]: true }));
+    setNewRef({
+      type: newRef.type,
+      authors: '',
+      year: '',
+      title: '',
+      source: '',
+      city: '',
+      volume: '',
+      issue: '',
+      pages: '',
+      doiOrUrl: '',
+      accessedDate: '',
+    });
   };
 
-  const handleAutoTranslateInTemplate = async () => {
-    setTranslatingAbs(true);
+  const handleAutoTranslate = async () => {
+    setTranslating(true);
     try {
       const from: DocumentLanguage = data.language;
       const to: DocumentLanguage = from === 'id' ? 'en' : 'id';
+      const sourceBody = tpl.usesGraphicalSummary
+        ? from === 'id'
+          ? data.ringkasanId || ''
+          : data.ringkasanEn || ''
+        : from === 'id'
+          ? data.abstractId
+          : data.abstractEn;
       const res = await translateAbstractBundle({
         from,
         to,
         title: from === 'id' ? data.titleId : data.titleEn,
-        abstractText: from === 'id' ? data.abstractId : data.abstractEn,
+        abstractText: sourceBody,
         keywords: from === 'id' ? sortedKwId : sortedKwEn,
         highlights: from === 'id' ? data.highlightsId : data.highlightsEn,
       });
@@ -367,228 +333,623 @@ export const TemplateBuilderView: React.FC = () => {
           ? {
               ...prev,
               titleEn: res.title.toUpperCase(),
-              abstractEn: res.abstractText,
+              ...(tpl.usesGraphicalSummary
+                ? { ringkasanEn: res.abstractText }
+                : { abstractEn: res.abstractText }),
               keywordsEn: res.keywords.join(', '),
               highlightsEn: res.highlights,
             }
           : {
               ...prev,
               titleId: res.title.toUpperCase(),
-              abstractId: res.abstractText,
+              ...(tpl.usesGraphicalSummary
+                ? { ringkasanId: res.abstractText }
+                : { abstractId: res.abstractText }),
               keywordsId: res.keywords.join(', '),
               highlightsId: res.highlights,
             },
       );
     } finally {
-      setTranslatingAbs(false);
+      setTranslating(false);
     }
   };
 
-  const copyCitation = (ref: ReferenceEntry) => {
-    navigator.clipboard?.writeText(formatInTextCitationCSE(ref.authors, ref.year, data.language));
-    setCopiedId(ref.id);
-    setTimeout(() => setCopiedId(null), 1500);
-  };
-
-  const steps: { id: BuilderStep; label: string; icon: React.ReactNode }[] = [
-    { id: 'meta', label: '1. Sampul', icon: <GraduationCap className="h-3.5 w-3.5" /> },
-    { id: 'ai_approval', label: '2. Pengesahan', icon: <Bot className="h-3.5 w-3.5" /> },
-    { id: 'front2026', label: '3. Abstrak', icon: <Sparkles className="h-3.5 w-3.5" /> },
-    { id: 'chapters', label: '4. Bab', icon: <BookMarked className="h-3.5 w-3.5" /> },
-    { id: 'references', label: '5. Pustaka', icon: <FileText className="h-3.5 w-3.5" /> },
+  const sections: { id: FormSection; label: string; done: boolean }[] = [
+    {
+      id: 'identity',
+      label: 'Identitas & Sampul',
+      done: Boolean(primaryTitle.trim() && data.authorName.trim() && data.nim.trim()),
+    },
+    {
+      id: 'approval',
+      label: 'Pengesahan & AI',
+      done: Boolean(data.supervisor1Name.trim() && data.headOfProdiName.trim()),
+    },
+    {
+      id: 'summary',
+      label: tpl.usesGraphicalSummary ? 'Ringkasan & Sorotan' : 'Abstrak & Sorotan',
+      done: tpl.usesGraphicalSummary
+        ? Boolean((isEn ? data.ringkasanEn : data.ringkasanId)?.trim())
+        : Boolean((isEn ? data.abstractEn : data.abstractId).trim()),
+    },
+    {
+      id: 'chapters',
+      label: 'Bab & Tabel',
+      done: Boolean(
+        data.prakata.trim() ||
+          (data.tables && data.tables.length > 0) ||
+          data.chapters.some((ch) => ch.subchapters.some((sub) => sub.body.trim().length > 0)),
+      ),
+    },
+    {
+      id: 'references',
+      label: `Daftar Pustaka (${data.references.length})`,
+      done: data.references.length > 0,
+    },
+    {
+      id: 'biography',
+      label: 'Riwayat Hidup',
+      done: Boolean(data.biography.trim()),
+    },
   ];
 
-  const templateGroups = [
-    { cat: 'thesis', label: '1. Skripsi, Tesis & Disertasi' },
-    { cat: 'prototype', label: '2. Prototipe (Software / Fisik / Desain)' },
-    { cat: 'project', label: '3. Proyek (Bisnis / Kebijakan / Multimedia / Kasus)' },
-    { cat: 'group', label: '4. Tugas Akhir Berkelompok' },
-    { cat: 'seminar', label: '5. Pra-Sidang (Kolokium / Sempro & Makalah Semhas)' },
-  ] as const;
+  const sectionIndex = sections.findIndex((s) => s.id === section);
+  const activeSectionLabel = sections[sectionIndex]?.label || 'bagian ini';
+  const prevSection = sectionIndex > 0 ? sections[sectionIndex - 1] : null;
+  const nextSection = sectionIndex < sections.length - 1 ? sections[sectionIndex + 1] : null;
+  const [clearModalOpen, setClearModalOpen] = useState(false);
 
-  const isDigitalCover = data.presentationMode === 'digital_watermark';
+  const handleClearCurrentSection = () => {
+    const blank = getBlankTemplateData(data.templateId, data.language);
+    if (section === 'identity') {
+      setData((prev) => ({
+        ...prev,
+        titleId: blank.titleId,
+        titleEn: blank.titleEn,
+        authorName: blank.authorName,
+        nim: blank.nim,
+        groupMembers: blank.groupMembers,
+        department: blank.department,
+        studyProgram: blank.studyProgram,
+        degreeName: blank.degreeName,
+        year: blank.year,
+      }));
+    } else if (section === 'approval') {
+      setData((prev) => ({
+        ...prev,
+        usedAi: blank.usedAi,
+        aiToolsUsed: blank.aiToolsUsed,
+        aiUsageReason: blank.aiUsageReason,
+        examiner1Name: blank.examiner1Name,
+        examiner2Name: blank.examiner2Name,
+        supervisor1Name: blank.supervisor1Name,
+        supervisor1Nip: blank.supervisor1Nip,
+        supervisor2Name: blank.supervisor2Name,
+        supervisor2Nip: blank.supervisor2Nip,
+        supervisor3Name: blank.supervisor3Name,
+        supervisor3Nip: blank.supervisor3Nip,
+        headOfProdiName: blank.headOfProdiName,
+        headOfProdiNip: blank.headOfProdiNip,
+        showSecondOfficial: blank.showSecondOfficial,
+        headOfDeptName: blank.headOfDeptName,
+        headOfDeptNip: blank.headOfDeptNip,
+        headOfDeptTitle: blank.headOfDeptTitle,
+        examDate: blank.examDate,
+        graduationMonthYear: blank.graduationMonthYear,
+      }));
+      setShowSup3(false);
+    } else if (section === 'summary') {
+      setData((prev) => ({
+        ...prev,
+        includeHighlights: blank.includeHighlights,
+        includeGraphicalAbstract: blank.includeGraphicalAbstract,
+        highlightsId: blank.highlightsId,
+        highlightsEn: blank.highlightsEn,
+        graphicalAbstractTitleId: blank.graphicalAbstractTitleId,
+        graphicalAbstractTitleEn: blank.graphicalAbstractTitleEn,
+        abstractId: blank.abstractId,
+        keywordsId: blank.keywordsId,
+        abstractEn: blank.abstractEn,
+        keywordsEn: blank.keywordsEn,
+        ringkasanId: blank.ringkasanId,
+        ringkasanEn: blank.ringkasanEn,
+      }));
+    } else if (section === 'chapters') {
+      setData((prev) => ({
+        ...prev,
+        prakata: '',
+        chapters: getDefaultChaptersForTemplate(
+          prev.templateId,
+          prev.language,
+          prev.includeTinjauanPustaka,
+        ).map((ch) => ({
+          ...ch,
+          subchapters: ch.subchapters.map((sub) => ({ ...sub, body: '' })),
+        })),
+        tables: [],
+      }));
+    } else if (section === 'references') {
+      setData((prev) => ({ ...prev, references: [] }));
+    } else if (section === 'biography') {
+      setData((prev) => ({ ...prev, biography: blank.biography }));
+    }
+    setClearModalOpen(false);
+    flashStatus(`Bagian "${activeSectionLabel}" dikosongkan.`);
+  };
+
+  const handleClearAll = () => {
+    setData(getBlankTemplateData(data.templateId, data.language));
+    setShowSup3(false);
+    setClearModalOpen(false);
+    flashStatus('Semua isian dikosongkan.');
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Sleek Studio Action Toolbar */}
-      <div className="flex flex-col gap-3.5 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate text-[16px] font-bold tracking-tight text-slate-900">
-              {isEn ? tpl.labelEn : tpl.labelId}
-            </h2>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
-              Auto-Save
-            </span>
-          </div>
-          {backupStatus && (
-            <p className="mt-1 text-[12px] font-semibold text-teal-700">{backupStatus}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={jsonFileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => handleImportJson(e.target.files?.[0])}
-          />
-          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50/70 p-0.5">
-            <button
-              type="button"
-              onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-600 transition hover:bg-white hover:text-slate-900"
-              title="Simpan seluruh isian proyek ke file .json"
-            >
-              <FileJson className="h-3.5 w-3.5" />
-              Backup .json
-            </button>
-            <button
-              type="button"
-              onClick={() => jsonFileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-600 transition hover:bg-white hover:text-slate-900"
-              title="Muat kembali file backup .json"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Restore
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-500 transition hover:bg-white hover:text-slate-900"
-              title="Reset ke contoh bawaan"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-slate-500 transition hover:bg-white hover:text-slate-900"
-              title="Cetak / PDF"
-            >
-              <Printer className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={handleDownloadLatexZip}
-            disabled={downloadingLatex}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {downloadingLatex ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FileArchive className="h-3.5 w-3.5 text-teal-700" />
-            )}
-            LaTeX .zip
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadDocx}
-            disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B2545] px-4 py-2 text-[12.5px] font-semibold text-white shadow-xs transition hover:bg-[#133866] disabled:opacity-50"
-          >
-            {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            Download .docx
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <input
+        ref={jsonFileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => handleImportDraft(e.target.files?.[0])}
+      />
+      <input
+        ref={bibFileInputRef}
+        type="file"
+        accept=".bib,.txt"
+        className="hidden"
+        onChange={(e) => handleImportBib(e.target.files?.[0])}
+      />
 
-      {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* Left Editor Panel */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] xl:col-span-7">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100/90 p-1 sm:grid-cols-5">
-            {steps.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStep(s.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[12px] font-semibold transition ${
-                  step === s.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {s.icon}
-                <span className="truncate">{s.label}</span>
-              </button>
-            ))}
-          </div>
+      {/* Minimal 3-Screen Wizard Bar */}
+      <nav
+        aria-label="Tahap pembuatan templat"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1b1e23]/10 bg-white px-5 py-3"
+      >
+        <ol className="flex flex-wrap items-center gap-2 sm:gap-3 text-[13px]">
+          {(
+            [
+              [1, 'Pilih Templat'],
+              [2, 'Isi Naskah'],
+              [3, 'Pratinjau & Unduh'],
+            ] as const
+          ).map(([num, label], i) => {
+            const active = screen === num;
+            const passed = screen > num;
+            return (
+              <li key={num} className="inline-flex items-center gap-2 sm:gap-3">
+                {i > 0 && <span className="h-px w-4 bg-[#1b1e23]/15 sm:w-6" />}
+                <button
+                  type="button"
+                  onClick={() => setScreen(num)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 transition ${
+                    active
+                      ? 'bg-[#0b2545] font-medium text-white'
+                      : passed
+                        ? 'font-medium text-[#1b1e23] hover:bg-[#ebf0f7]'
+                        : 'font-medium text-[#4c5056] hover:bg-[#ebf0f7] hover:text-[#1b1e23]'
+                  }`}
+                >
+                  <span
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : passed
+                          ? 'bg-[#0f766e] text-white'
+                          : 'bg-[#ebf0f7] text-[#4c5056]'
+                    }`}
+                  >
+                    {passed ? <Check className="h-3 w-3" /> : num}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
 
-          <div className="mt-5">
-            {/* STEP 1: TEMPLATE, LANGUAGE, COVER */}
-            {step === 'meta' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="flex items-center gap-1 text-xs font-semibold text-slate-700">
-                      <Globe className="h-3.5 w-3.5 text-[#0F2B5B]" />
-                      Bahasa Templat
-                    </label>
-                    <select
-                      value={data.language}
-                      onChange={(e) =>
-                        handleTemplateOrLangChange(data.templateId, e.target.value as DocumentLanguage)
-                      }
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                    >
-                      <option value="id">Bahasa Indonesia (Suplemen ID)</option>
-                      <option value="en">English (Supplement EN)</option>
-                    </select>
+        {statusMsg && (
+          <span className="text-[12px] font-semibold text-[#0f766e]">{statusMsg}</span>
+        )}
+      </nav>
+
+      {/* ========================================================================
+          SCREEN 1: PILIH TEMPLAT + LIVE DOCUMENT BLUEPRINT DESK
+         ======================================================================== */}
+      {screen === 1 && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Left: Clean Template Directory */}
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[#1b1e23]">
+                  Pilih Jenis Tugas Akhir
+                </h2>
+                <p className="mt-0.5 text-[13px] text-[#4c5056]">
+                  Struktur bab, lembar pengesahan, dan abstrak otomatis mengikuti pilihan ini.
+                </p>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-[#ebf0f7] p-1 text-[12.5px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => handleTemplateOrLangChange(data.templateId, 'id')}
+                  className={`rounded-lg px-3.5 py-1.5 transition ${
+                    !isEn ? 'bg-white font-semibold text-[#1b1e23]' : 'text-[#4c5056] hover:text-[#1b1e23]'
+                  }`}
+                >
+                  Indonesia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateOrLangChange(data.templateId, 'en')}
+                  className={`rounded-lg px-3.5 py-1.5 transition ${
+                    isEn ? 'bg-white font-semibold text-[#1b1e23]' : 'text-[#4c5056] hover:text-[#1b1e23]'
+                  }`}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#1b1e23]/[0.08] rounded-2xl border border-[#1b1e23]/10 bg-white">
+              {TEMPLATE_GROUPS.map((group) => {
+                const items = Object.values(PPTA_TEMPLATES).filter((t) => t.category === group.cat);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.cat} className="p-5">
+                    <h3 className="text-[12.5px] font-semibold text-[#4c5056]">
+                      {group.label}
+                    </h3>
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {items.map((t) => {
+                        const active = data.templateId === t.id;
+                        const hint =
+                          TEMPLATE_HINTS[t.id] ||
+                          (t.usesGraphicalSummary
+                            ? 'Ringkasan & Ringkasan Visual'
+                            : 'Abstrak & Abstrak Grafis');
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => handleTemplateOrLangChange(t.id, data.language)}
+                            className={`flex flex-col rounded-xl border px-4 py-3 text-left transition ${
+                              active
+                                ? 'border-[#0b2545] bg-[#ebf0f7]/70'
+                                : 'border-[#1b1e23]/10 bg-white hover:border-[#1b1e23]/25 hover:bg-[#f7faff]'
+                            }`}
+                          >
+                            <span
+                              className={`text-[13.5px] font-semibold ${
+                                active ? 'text-[#0b2545]' : 'text-[#1b1e23]'
+                              }`}
+                            >
+                              {isEn ? t.labelEn : t.labelId}
+                            </span>
+                            <span className="mt-0.5 text-[12px] text-[#4c5056]">{hint}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          </div>
 
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Kategori &amp; Jenis Tugas Akhir (16 Templat Resmi Suplemen 1 + Pra-Sidang)
-                    </label>
-                    <select
-                      value={data.templateId}
-                      onChange={(e) =>
-                        handleTemplateOrLangChange(e.target.value as DocumentTemplateId, data.language)
-                      }
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                    >
-                      {templateGroups.map((g) => (
-                        <optgroup key={g.cat} label={g.label}>
-                          {Object.values(PPTA_TEMPLATES)
-                            .filter((t) => t.category === g.cat)
-                            .map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {isEn ? t.labelEn : t.labelId}
-                              </option>
-                            ))}
-                        </optgroup>
-                      ))}
-                    </select>
+          {/* Right: Sticky Live Document Blueprint Specimen */}
+          <aside className="lg:sticky lg:top-[72px] lg:col-span-5">
+            <div className="overflow-hidden rounded-2xl border border-[#1b1e23]/10 bg-white">
+              {/* Miniature IPB Cover Sheet on Folio Desk */}
+              <div className="border-b border-[#1b1e23]/[0.08] bg-[#ebf0f7] px-6 py-6">
+                <div className="folio-sheet font-ppta mx-auto flex max-w-[260px] flex-col items-center rounded-[3px] px-6 py-6 text-center text-[#1b1e23]">
+                  <img
+                    src="/ipb-logo.png"
+                    alt="Logo IPB"
+                    className="h-9 w-9 object-contain"
+                  />
+                  <div className="mt-2.5 text-[9.5px] font-bold tracking-[0.04em]">
+                    {isEn ? 'IPB UNIVERSITY' : 'INSTITUT PERTANIAN BOGOR'}
+                  </div>
+                  <div className="mt-4 h-1.5 w-36 rounded-full bg-[#1b1e23]/15" />
+                  <div className="mt-1.5 h-1.5 w-28 rounded-full bg-[#1b1e23]/12" />
+                  <div className="mt-5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#0b2545]">
+                    {isEn ? tpl.workTitleEn : tpl.workTitleId}
+                  </div>
+                  <div className="mt-4 h-1.5 w-24 rounded-full bg-[#1b1e23]/15" />
+                  <div className="mt-6 text-[8.5px] font-bold uppercase leading-tight text-[#4c5056]">
+                    {(isEn ? faculty.englishName : faculty.name).replace(/\s*\([^)]*\)\s*/g, ' ').trim()}
+                    <br />
+                    BOGOR · {data.year}
+                  </div>
+                </div>
+              </div>
+
+              {/* Structural Blueprint Summary */}
+              <div className="space-y-4 p-5">
+                <div>
+                  <div className="text-[12px] font-medium text-[#4c5056]">Templat terpilih</div>
+                  <div className="mt-0.5 text-[15px] font-semibold text-[#1b1e23]">
+                    {isEn ? tpl.labelEn : tpl.labelId}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-[11.5px] text-[#4c5056]">
+                    <span className="rounded-md bg-[#ebf0f7] px-2 py-0.5 font-medium text-[#1b1e23]">
+                      {isEn ? 'English' : 'Bahasa Indonesia'}
+                    </span>
+                    <span className="rounded-md bg-[#ebf0f7] px-2 py-0.5 font-medium text-[#1b1e23]">
+                      {tpl.usesGraphicalSummary ? 'Ringkasan' : 'Abstrak'}
+                    </span>
+                    <span className="rounded-md bg-[#ebf0f7] px-2 py-0.5 font-medium text-[#1b1e23] tabular-nums">
+                      {data.chapters.length} Bab
+                    </span>
                   </div>
                 </div>
 
-                {/* Mode Penyajian 2026: Digital Watermark vs Physical Cover */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Mode Penyajian Sampul (PPTA 2026)
-                    </label>
-                    <select
-                      value={data.presentationMode}
-                      onChange={(e) =>
-                        setData({ ...data, presentationMode: e.target.value as PresentationMode })
-                      }
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                    >
-                      <option value="digital_watermark">
-                        Digital Repositori (Latar Putih + Watermark IPB 50% — Utama)
-                      </option>
-                      <option value="physical_cover">
-                        Cetak Fisik Opsional (Sampul Warna Fakultas 2026)
-                      </option>
-                    </select>
+                <div className="border-t border-[#1b1e23]/[0.08] pt-3.5">
+                  <div className="mb-2 text-[12px] font-semibold text-[#1b1e23]">
+                    Susunan Bab Otomatis
                   </div>
+                  <ol className="space-y-1 text-[12.5px] text-[#4c5056]">
+                    {data.chapters.map((ch) => (
+                      <li key={ch.id} className="flex items-baseline gap-2">
+                        <span className="w-6 shrink-0 font-mono text-[11px] font-semibold text-[#0b2545]">
+                          {ch.roman}
+                        </span>
+                        <span className="truncate text-[#1b1e23]">{ch.title}</span>
+                        <span className="ml-auto shrink-0 text-[11px] text-[#4c5056]/75 tabular-nums">
+                          {ch.subchapters.length} sub
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
 
+                <div className="flex flex-col gap-2 border-t border-[#1b1e23]/[0.08] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSection('identity');
+                      setScreen(2);
+                    }}
+                    className="ts-button w-full px-5 py-2.5 text-[13.5px]"
+                  >
+                    Lanjut Isi Naskah
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadDocx}
+                    disabled={downloadingDocx}
+                    className="w-full rounded-xl border border-[#1b1e23]/12 bg-white px-4 py-2 text-[12.5px] font-medium text-[#1b1e23] transition hover:bg-[#f7faff] disabled:opacity-50"
+                  >
+                    {downloadingDocx ? 'Menyusun...' : 'Unduh Templat Kosong (.docx)'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ========================================================================
+          SCREEN 2: ISI NASKAH (Clean Full-Width Editorial Form)
+         ======================================================================== */}
+      {screen === 2 && (
+        <div className="mx-auto flex max-w-5xl flex-col gap-5 lg:flex-row">
+          {/* Left Quiet Section Outline */}
+          <aside className="w-full shrink-0 lg:w-56">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:sticky lg:top-20">
+              <div className="mb-2.5 px-2.5 text-[11.5px] font-semibold text-slate-400">
+                {isEn ? tpl.labelEn : tpl.labelId}
+              </div>
+              <nav className="flex flex-wrap gap-1 lg:flex-col">
+                {sections.map((s) => {
+                  const active = section === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSection(s.id)}
+                      className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-[13px] transition ${
+                        active
+                          ? 'bg-[#0B2545] font-semibold text-white'
+                          : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{s.label}</span>
+                      {s.done && !active && <Check className="h-3.5 w-3.5 text-teal-600" />}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="mt-4 hidden space-y-2 border-t border-slate-100 pt-3 lg:block">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleExportDraft}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                    title="Simpan draf (.json)"
+                  >
+                    <FileDown className="h-3.5 w-3.5 text-slate-500" />
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jsonFileInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                    title="Muat draf (.json)"
+                  >
+                    <FileUp className="h-3.5 w-3.5 text-slate-500" />
+                    Muat
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setData(getDefaultTemplateData());
+                    setShowSup3(false);
+                    flashStatus('Data contoh dimuat.');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-100"
+                >
+                  Isi Data Contoh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClearModalOpen(true)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200/80 bg-rose-50/40 px-3 py-2 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Kosongkan...
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Focused Writing Sheet */}
+          <div className="min-w-0 flex-1 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-7">
+            {/* SECTION 1: IDENTITAS & SAMPUL */}
+            {section === 'identity' && (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">Identitas &amp; Sampul</h2>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12.5px] font-semibold text-slate-700">
+                      Judul Bahasa Indonesia
+                    </label>
+                    <span
+                      className={`text-[11.5px] font-semibold ${
+                        titleWords <= 15 ? 'text-slate-500' : 'text-rose-700'
+                      }`}
+                    >
+                      {titleWords} / 15 kata inti
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={data.titleId}
+                    onChange={(e) => setData({ ...data, titleId: e.target.value })}
+                    placeholder="Masukkan judul tugas akhir dalam bahasa Indonesia"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                    Judul Bahasa Inggris
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={data.titleEn}
+                    onChange={(e) => setData({ ...data, titleEn: e.target.value })}
+                    placeholder="Masukkan judul bahasa Inggris untuk Abstract / Summary"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                {tpl.isGroup ? (
+                  <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[12.5px] font-semibold text-slate-700">
+                        Anggota Kelompok
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setData((prev) => ({
+                            ...prev,
+                            groupMembers: [
+                              ...prev.groupMembers,
+                              { id: `gm-${Date.now()}`, name: '', nim: '' },
+                            ],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0B2545] hover:underline"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Tambah anggota
+                      </button>
+                    </div>
+                    {data.groupMembers.map((gm, idx) => (
+                      <div key={gm.id} className="grid grid-cols-12 gap-2.5">
+                        <input
+                          type="text"
+                          value={gm.name}
+                          placeholder={`Nama anggota ${idx + 1}`}
+                          onChange={(e) => {
+                            const next = [...data.groupMembers];
+                            next[idx] = { ...gm, name: e.target.value };
+                            setData({
+                              ...data,
+                              groupMembers: next,
+                              authorName: next[0]?.name || '',
+                            });
+                          }}
+                          className="col-span-7 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={gm.nim}
+                          placeholder="NIM"
+                          onChange={(e) => {
+                            const next = [...data.groupMembers];
+                            next[idx] = { ...gm, nim: e.target.value };
+                            setData({ ...data, groupMembers: next, nim: next[0]?.nim || '' });
+                          }}
+                          className="col-span-4 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] uppercase transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setData({
+                              ...data,
+                              groupMembers: data.groupMembers.filter((x) => x.id !== gm.id),
+                            })
+                          }
+                          className="col-span-1 flex items-center justify-center text-slate-400 hover:text-rose-600"
+                          title="Hapus anggota"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        type="text"
+                        value={data.authorName}
+                        onChange={(e) => setData({ ...data, authorName: e.target.value })}
+                        placeholder="Nama mahasiswa tanpa gelar"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        NIM
+                      </label>
+                      <input
+                        type="text"
+                        value={data.nim}
+                        onChange={(e) => setData({ ...data, nim: e.target.value })}
+                        placeholder="Mis. G6401211045"
+                        className={`${INPUT_CLASS} uppercase`}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Fakultas / Sekolah (Daftar Resmi 2026)
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Fakultas / Sekolah
                     </label>
                     <select
                       value={data.facultyCode}
@@ -600,393 +961,483 @@ export const TemplateBuilderView: React.FC = () => {
                           degreeName: f?.defaultDegree || data.degreeName,
                         });
                       }}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
+                      className={INPUT_CLASS}
                     >
                       {IPB_FACULTIES.map((f) => (
                         <option key={f.code} value={f.code}>
-                          {f.code} — {f.name} ({f.coverColorName})
+                          {f.code}: {f.name}
                         </option>
                       ))}
                     </select>
                   </div>
-                </div>
-
-                {/* Title with Live 15-word Content Counter */}
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Judul Bahasa Indonesia (maks. 15 kata non-preposisi, 3 baris segitiga terbalik)
-                    </label>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        titleContentWords <= 15
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-700'
-                      }`}
-                    >
-                      {titleContentWords} / 15 kata inti
-                    </span>
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={data.titleId}
-                    onChange={(e) => setData({ ...data, titleId: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Judul Bahasa Inggris (untuk Abstract / Templat EN)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={data.titleEn}
-                    onChange={(e) => setData({ ...data, titleEn: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                {/* Author / Group Members */}
-                {tpl.isGroup ? (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2B5B]">
-                        <Users className="h-3.5 w-3.5" />
-                        Anggota Kelompok Tugas Akhir
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setData((prev) => ({
-                            ...prev,
-                            groupMembers: [
-                              ...prev.groupMembers,
-                              { id: `gm-${Date.now()}`, name: 'Nama Anggota Baru', nim: 'G64012110XX' },
-                            ],
-                          }))
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0F2B5B] ring-1 ring-slate-200"
-                      >
-                        <Plus className="h-3 w-3" /> Tambah Anggota
-                      </button>
-                    </div>
-                    <div className="mt-2.5 space-y-2">
-                      {data.groupMembers.map((gm, idx) => (
-                        <div key={gm.id} className="grid grid-cols-12 gap-2">
-                          <input
-                            type="text"
-                            value={gm.name}
-                            onChange={(e) => {
-                              const next = [...data.groupMembers];
-                              next[idx] = { ...gm, name: e.target.value };
-                              setData({ ...data, groupMembers: next, authorName: next[0]?.name || '' });
-                            }}
-                            className="col-span-7 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                          />
-                          <input
-                            type="text"
-                            value={gm.nim}
-                            onChange={(e) => {
-                              const next = [...data.groupMembers];
-                              next[idx] = { ...gm, nim: e.target.value };
-                              setData({ ...data, groupMembers: next, nim: next[0]?.nim || '' });
-                            }}
-                            className="col-span-4 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs uppercase"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData({
-                                ...data,
-                                groupMembers: data.groupMembers.filter((x) => x.id !== gm.id),
-                              })
-                            }
-                            className="col-span-1 flex items-center justify-center text-slate-400 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-slate-700">Nama Lengkap</label>
-                      <input
-                        type="text"
-                        value={data.authorName}
-                        onChange={(e) => setData({ ...data, authorName: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">NIM</label>
-                      <input
-                        type="text"
-                        value={data.nim}
-                        onChange={(e) => setData({ ...data, nim: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs uppercase focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Program Studi</label>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Departemen <span className="font-normal text-slate-400">(opsional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={data.department}
+                      onChange={(e) => setData({ ...data, department: e.target.value })}
+                      placeholder="Kosongkan jika langsung di bawah Sekolah/Fakultas"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Program Studi
+                    </label>
                     <input
                       type="text"
                       value={data.studyProgram}
                       onChange={(e) => setData({ ...data, studyProgram: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
+                      placeholder="Mis. Ilmu Komputer"
+                      className={INPUT_CLASS}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Gelar</label>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Gelar
+                    </label>
                     <input
                       type="text"
                       value={data.degreeName}
                       onChange={(e) => setData({ ...data, degreeName: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
+                      placeholder="Mis. Sarjana Komputer (S.Kom.)"
+                      className={INPUT_CLASS}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Tahun</label>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Tahun
+                    </label>
                     <input
                       type="text"
                       value={data.year}
                       onChange={(e) => setData({ ...data, year: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-[#0F2B5B] focus:bg-white focus:outline-none"
+                      className={INPUT_CLASS}
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Spasi Baris</label>
-                    <select
-                      value={data.spacingMode}
-                      onChange={(e) => setData({ ...data, spacingMode: e.target.value as SpacingMode })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
-                    >
-                      {(Object.keys(PPTA_SPECS.spacing) as SpacingMode[]).map((k) => (
-                        <option key={k} value={k}>
-                          {PPTA_SPECS.spacing[k].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Margin Halaman</label>
-                    <select
-                      value={data.marginMode}
-                      onChange={(e) => setData({ ...data, marginMode: e.target.value as MarginMode })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
-                    >
-                      {(Object.keys(PPTA_SPECS.margins) as MarginMode[]).map((k) => (
-                        <option key={k} value={k}>
-                          {PPTA_SPECS.margins[k].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {/* Collapsible Layout Options */}
+                <div className="border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvanced((v) => !v)}
+                    className="text-[12.5px] font-semibold text-slate-600 hover:text-slate-950"
+                  >
+                    {showAdvanced ? 'Sembunyikan' : 'Ubah'} pengaturan sampul, spasi, dan margin
+                  </button>
+                  {showAdvanced && (
+                    <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-[12px] font-semibold text-slate-700">
+                          Mode Sampul
+                        </label>
+                        <select
+                          value={data.presentationMode}
+                          onChange={(e) =>
+                            setData({
+                              ...data,
+                              presentationMode: e.target.value as PresentationMode,
+                            })
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          <option value="digital_watermark">Digital (Latar Putih)</option>
+                          <option value="physical_cover">
+                            Cetak Warna ({faculty.coverColorName})
+                          </option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-semibold text-slate-700">
+                          Spasi Baris
+                        </label>
+                        <select
+                          value={data.spacingMode}
+                          onChange={(e) =>
+                            setData({ ...data, spacingMode: e.target.value as SpacingMode })
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          {(Object.keys(PPTA_SPECS.spacing) as SpacingMode[]).map((k) => (
+                            <option key={k} value={k}>
+                              {PPTA_SPECS.spacing[k].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-semibold text-slate-700">
+                          Margin Halaman
+                        </label>
+                        <select
+                          value={data.marginMode}
+                          onChange={(e) =>
+                            setData({ ...data, marginMode: e.target.value as MarginMode })
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          {(Object.keys(PPTA_SPECS.margins) as MarginMode[]).map((k) => (
+                            <option key={k} value={k}>
+                              {PPTA_SPECS.margins[k].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* STEP 2: 2026 AI DECLARATION & APPROVAL PAGE */}
-            {step === 'ai_approval' && (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                      <Bot className="h-4 w-4 text-indigo-700" />
-                      Deklarasi Penggunaan Kecerdasan Buatan / AI (Wajib PPTA 2026)
-                    </span>
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-indigo-900">
-                      <input
-                        type="checkbox"
-                        checked={data.usedAi}
-                        onChange={(e) => setData({ ...data, usedAi: e.target.checked })}
-                        className="rounded border-indigo-300 text-indigo-700"
-                      />
-                      Menggunakan bantuan AI
-                    </label>
-                  </div>
+            {/* SECTION 2: PENGESAHAN & AI */}
+            {section === 'approval' && (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">Pengesahan &amp; AI</h2>
+                </div>
+
+                {/* AI Declaration */}
+                <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                  <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13px] font-semibold text-slate-900">
+                    <input
+                      type="checkbox"
+                      checked={data.usedAi}
+                      onChange={(e) => setData({ ...data, usedAi: e.target.checked })}
+                      className="h-4 w-4 rounded border-slate-300 text-[#0B2545]"
+                    />
+                    Saya menggunakan bantuan AI dalam penyusunan naskah
+                  </label>
                   {data.usedAi && (
-                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="text-[11px] font-semibold text-indigo-900">Nama Alat / Layanan AI</label>
+                        <label className="block text-[12px] font-semibold text-slate-700">
+                          Nama Alat / Layanan AI
+                        </label>
                         <input
                           type="text"
                           value={data.aiToolsUsed}
                           onChange={(e) => setData({ ...data, aiToolsUsed: e.target.value })}
-                          placeholder="Mis. Grammarly, ChatGPT, Claude"
-                          className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs"
+                          placeholder="Mis. Grammarly, ChatGPT"
+                          className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-semibold text-indigo-900">Alasan / Tujuan Penggunaan</label>
+                        <label className="block text-[12px] font-semibold text-slate-700">
+                          Tujuan Penggunaan
+                        </label>
                         <input
                           type="text"
                           value={data.aiUsageReason}
                           onChange={(e) => setData({ ...data, aiUsageReason: e.target.value })}
-                          placeholder="Mis. penyuntingan bahasa & cek ejaan"
-                          className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs"
+                          placeholder="Mis. penyuntingan bahasa dan cek ejaan"
+                          className={INPUT_CLASS}
                         />
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* Tim Penguji (Halaman Genap) */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {/* Examiners */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Tim Penguji 1</label>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Tim Penguji 1
+                    </label>
                     <input
                       type="text"
                       value={data.examiner1Name}
                       onChange={(e) => setData({ ...data, examiner1Name: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      placeholder="Nama dan gelar penguji 1"
+                      className={INPUT_CLASS}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Tim Penguji 2</label>
+                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                      Tim Penguji 2
+                    </label>
                     <input
                       type="text"
                       value={data.examiner2Name}
                       onChange={(e) => setData({ ...data, examiner2Name: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      placeholder="Nama dan gelar penguji 2"
+                      className={INPUT_CLASS}
                     />
                   </div>
                 </div>
 
-                {/* Pembimbing */}
-                <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Pembimbing 1</label>
-                    <input
-                      type="text"
-                      value={data.supervisor1Name}
-                      onChange={(e) => setData({ ...data, supervisor1Name: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">NIP Pembimbing 1</label>
-                    <input
-                      type="text"
-                      value={data.supervisor1Nip}
-                      onChange={(e) => setData({ ...data, supervisor1Nip: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Pembimbing 2 (opsional)</label>
-                    <input
-                      type="text"
-                      value={data.supervisor2Name}
-                      onChange={(e) => setData({ ...data, supervisor2Name: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">NIP Pembimbing 2</label>
-                    <input
-                      type="text"
-                      value={data.supervisor2Nip}
-                      onChange={(e) => setData({ ...data, supervisor2Nip: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Kaprodi & Kadep/Wadek */}
-                <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Ketua Program Studi</label>
-                    <input
-                      type="text"
-                      value={data.headOfProdiName}
-                      onChange={(e) => setData({ ...data, headOfProdiName: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">NIP Kaprodi</label>
-                    <input
-                      type="text"
-                      value={data.headOfProdiNip}
-                      onChange={(e) => setData({ ...data, headOfProdiNip: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                {/* Supervisors */}
+                <div className="space-y-4 border-t border-slate-100 pt-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Pembimbing 1
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={data.showSecondOfficial !== false}
-                        onChange={(e) => setData({ ...data, showSecondOfficial: e.target.checked })}
-                        className="rounded border-slate-300 text-[#0F2B5B]"
+                        type="text"
+                        value={data.supervisor1Name}
+                        onChange={(e) => setData({ ...data, supervisor1Name: e.target.value })}
+                        placeholder="Nama dan gelar pembimbing 1"
+                        className={INPUT_CLASS}
                       />
-                      Tampilkan Pejabat Kedua (Ketua Departemen / Wakil Dekan / Dekan — opsional per prodi)
-                    </label>
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        NIP Pembimbing 1
+                      </label>
+                      <input
+                        type="text"
+                        value={data.supervisor1Nip}
+                        onChange={(e) => setData({ ...data, supervisor1Nip: e.target.value })}
+                        placeholder="NIP pembimbing 1"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Pembimbing 2 (opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={data.supervisor2Name}
+                        onChange={(e) => setData({ ...data, supervisor2Name: e.target.value })}
+                        placeholder="Nama dan gelar pembimbing 2"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        NIP Pembimbing 2
+                      </label>
+                      <input
+                        type="text"
+                        value={data.supervisor2Nip}
+                        onChange={(e) => setData({ ...data, supervisor2Nip: e.target.value })}
+                        placeholder="NIP pembimbing 2"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
                   </div>
-                  {data.showSecondOfficial !== false && (
-                    <>
+
+                  {showSup3 ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">Ketua Departemen / Wadek / Dekan</label>
+                        <div className="flex items-center justify-between">
+                          <label className="text-[12.5px] font-semibold text-slate-700">
+                            Pembimbing 3
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowSup3(false);
+                              setData({ ...data, supervisor3Name: '', supervisor3Nip: '' });
+                            }}
+                            className="text-[12px] font-medium text-rose-700 hover:underline"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={data.supervisor3Name || ''}
+                          onChange={(e) => setData({ ...data, supervisor3Name: e.target.value })}
+                          placeholder="Nama dan gelar pembimbing 3"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                          NIP Pembimbing 3
+                        </label>
+                        <input
+                          type="text"
+                          value={data.supervisor3Nip || ''}
+                          onChange={(e) => setData({ ...data, supervisor3Nip: e.target.value })}
+                          placeholder="NIP pembimbing 3"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowSup3(true)}
+                      className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#0B2545] hover:underline"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Tambah Pembimbing 3
+                    </button>
+                  )}
+                </div>
+
+                {/* Officials & Dates */}
+                <div className="space-y-4 border-t border-slate-100 pt-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Ketua Program Studi
+                      </label>
+                      <input
+                        type="text"
+                        value={data.headOfProdiName}
+                        onChange={(e) => setData({ ...data, headOfProdiName: e.target.value })}
+                        placeholder="Nama dan gelar Kaprodi"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        NIP Kaprodi
+                      </label>
+                      <input
+                        type="text"
+                        value={data.headOfProdiNip}
+                        onChange={(e) => setData({ ...data, headOfProdiNip: e.target.value })}
+                        placeholder="NIP Kaprodi"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={data.showSecondOfficial === true}
+                      onChange={(e) => setData({ ...data, showSecondOfficial: e.target.checked })}
+                      className="h-4 w-4 rounded border-slate-300 text-[#0B2545]"
+                    />
+                    Tambahkan pejabat pengesah kedua (Ketua Departemen / Wakil Dekan / Dekan)
+                  </label>
+
+                  {data.showSecondOfficial === true && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                          Jabatan Pejabat Kedua
+                        </label>
+                        <input
+                          type="text"
+                          value={data.headOfDeptTitle}
+                          onChange={(e) => setData({ ...data, headOfDeptTitle: e.target.value })}
+                          placeholder="Mis. Ketua Departemen Ilmu Komputer"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                          Nama Pejabat Kedua
+                        </label>
                         <input
                           type="text"
                           value={data.headOfDeptName}
                           onChange={(e) => setData({ ...data, headOfDeptName: e.target.value })}
-                          className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                          placeholder="Nama dan gelar pejabat"
+                          className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700">NIP Kadep / Wadek / Dekan</label>
+                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                          NIP Pejabat Kedua
+                        </label>
                         <input
                           type="text"
                           value={data.headOfDeptNip}
                           onChange={(e) => setData({ ...data, headOfDeptNip: e.target.value })}
-                          className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                          placeholder="NIP pejabat"
+                          className={INPUT_CLASS}
                         />
                       </div>
-                    </>
+                    </div>
                   )}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Tanggal Ujian</label>
-                    <input
-                      type="text"
-                      value={data.examDate}
-                      onChange={(e) => setData({ ...data, examDate: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Bulan &amp; Tahun Lulus</label>
-                    <input
-                      type="text"
-                      value={data.graduationMonthYear}
-                      onChange={(e) => setData({ ...data, graduationMonthYear: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                    />
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Tanggal Ujian
+                      </label>
+                      <input
+                        type="text"
+                        value={data.examDate}
+                        onChange={(e) => setData({ ...data, examDate: e.target.value })}
+                        placeholder="Mis. 14 Mei 2026"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        Bulan &amp; Tahun Lulus
+                      </label>
+                      <input
+                        type="text"
+                        value={data.graduationMonthYear}
+                        onChange={(e) => setData({ ...data, graduationMonthYear: e.target.value })}
+                        placeholder="Mis. Mei 2026"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* STEP 3: SOROTAN / HIGHLIGHTS, GRAPHICAL ABSTRACT, ABSTRACT (<=200 WORDS) */}
-            {step === 'front2026' && (
-              <div className="max-h-[540px] space-y-4 overflow-y-auto pr-1">
-                {/* Sorotan (3-5 points, <=100 chars each) */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            {/* SECTION 3: ABSTRAK / RINGKASAN & SOROTAN */}
+            {section === 'summary' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">
+                    {tpl.usesGraphicalSummary ? 'Ringkasan & Sorotan' : 'Abstrak & Sorotan'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={handleAutoTranslate}
+                    disabled={translating}
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {translating
+                      ? 'Menerjemahkan...'
+                      : isEn
+                        ? 'Terjemahkan EN ke ID'
+                        : 'Terjemahkan ID ke EN'}
+                  </button>
+                </div>
+
+                {/* Optional Toggles for Sorotan & Abstrak Grafis */}
+                <div className="flex flex-wrap gap-5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={data.includeHighlights !== false}
+                      onChange={(e) => setData({ ...data, includeHighlights: e.target.checked })}
+                      className="h-4 w-4 rounded border-slate-300 text-[#0B2545]"
+                    />
+                    Sertakan {isEn ? 'Highlights' : 'Sorotan'} (opsional)
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={data.includeGraphicalAbstract !== false}
+                      onChange={(e) =>
+                        setData({ ...data, includeGraphicalAbstract: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-[#0B2545]"
+                    />
+                    Sertakan {tpl.usesGraphicalSummary ? 'Ringkasan Visual' : 'Abstrak Grafis'} (opsional)
+                  </label>
+                </div>
+
+                {/* Sorotan */}
+                {data.includeHighlights !== false && (
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#0F2B5B]">
-                      {isEn ? 'HIGHLIGHTS (3–5 points, max 100 chars/point)' : 'SOROTAN (3–5 poin, maks. 100 karakter/poin)'}
-                    </span>
+                    <label className="text-[12.5px] font-semibold text-slate-700">
+                      {isEn
+                        ? 'Highlights (3 sampai 5 poin, maks. 100 karakter)'
+                        : 'Sorotan (3 sampai 5 poin, maks. 100 karakter)'}
+                    </label>
                     <button
                       type="button"
                       onClick={() => {
@@ -995,51 +1446,68 @@ export const TemplateBuilderView: React.FC = () => {
                           setData({ ...data, [key]: [...data[key], ''] });
                         }
                       }}
-                      className="text-[11px] font-semibold text-[#0F2B5B] hover:underline"
+                      className="text-[12px] font-semibold text-[#0B2545] hover:underline"
                     >
-                      + Tambah Poin
+                      + Tambah poin
                     </button>
                   </div>
-                  <div className="mt-2.5 space-y-2">
-                    {(isEn ? data.highlightsEn : data.highlightsId).map((pt, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={pt}
-                          onChange={(e) =>
-                            handleUpdateHighlight(isEn ? 'highlightsEn' : 'highlightsId', i, e.target.value)
-                          }
-                          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <span
-                          className={`w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-bold ${
-                            pt.length <= 100 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                          }`}
+                  {(isEn ? data.highlightsEn : data.highlightsId).map((pt, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={pt}
+                        placeholder={`Poin sorotan ${i + 1}`}
+                        onChange={(e) => {
+                          const key = isEn ? 'highlightsEn' : 'highlightsId';
+                          const next = [...data[key]];
+                          next[i] = e.target.value;
+                          setData({ ...data, [key]: next });
+                        }}
+                        className="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545]/10"
+                      />
+                      <span
+                        className={`w-14 text-right text-[11.5px] font-medium tabular-nums ${
+                          pt.length <= 100 ? 'text-slate-500' : 'text-rose-700'
+                        }`}
+                      >
+                        {pt.length}/100
+                      </span>
+                      {(isEn ? data.highlightsEn : data.highlightsId).length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const key = isEn ? 'highlightsEn' : 'highlightsId';
+                            setData({ ...data, [key]: data[key].filter((_, idx) => idx !== i) });
+                          }}
+                          className="text-slate-400 hover:text-rose-600"
+                          title="Hapus poin"
                         >
-                          {pt.length}/100
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
+                )}
 
-                {/* Graphical Abstract Title (<=6 content words) */}
+                {/* Graphical Title */}
+                {data.includeGraphicalAbstract !== false && (
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Judul {tpl.usesGraphicalSummary ? 'Ringkasan Visual' : 'Abstrak Grafis'} (maks. 6 kata non-preposisi — Suplemen 6)
+                    <label className="text-[12.5px] font-semibold text-slate-700">
+                      Judul {tpl.usesGraphicalSummary ? 'Ringkasan Visual' : 'Abstrak Grafis'}
                     </label>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        gaTitleWords <= 6 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                      className={`text-[11.5px] font-semibold ${
+                        gaWords <= 6 ? 'text-slate-500' : 'text-rose-700'
                       }`}
                     >
-                      {gaTitleWords} / 6 kata inti
+                      {gaWords} / 6 kata inti
                     </span>
                   </div>
                   <input
                     type="text"
-                    value={gaTitleText}
+                    value={gaTitle}
                     onChange={(e) =>
                       setData(
                         isEn
@@ -1047,195 +1515,269 @@ export const TemplateBuilderView: React.FC = () => {
                           : { ...data, graphicalAbstractTitleId: e.target.value },
                       )
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
+                    placeholder="Judul singkat maksimal 6 kata inti"
+                    className={INPUT_CLASS}
                   />
                 </div>
+                )}
 
-                {/* ABSTRAK ID (<=200 words!) */}
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700">
-                      ABSTRAK (Bahasa Indonesia — maks. 200 kata sesuai PPTA 2026!)
-                    </label>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        abstractIdWords <= 200 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                      }`}
-                    >
-                      {abstractIdWords} / 200 kata
-                    </span>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={data.abstractId}
-                    onChange={(e) => setData({ ...data, abstractId: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed"
-                  />
-                  <input
-                    type="text"
-                    value={data.keywordsId}
-                    onChange={(e) => setData({ ...data, keywordsId: e.target.value })}
-                    placeholder="Kata kunci (maks 5, pisahkan koma)..."
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-                  />
-                  <p className="mt-1 text-[11px] text-emerald-700">
-                    Urut abjad otomatis ({sortedKwId.length}/5): <strong>{sortedKwId.join(', ')}</strong>
-                  </p>
-                </div>
-
-                {/* ABSTRACT EN (auto-italicized in ID docs!) */}
-                <div className="border-t border-slate-100 pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-slate-700">
-                      ABSTRACT (English — otomatis dicetak <em>italic</em> pada naskah ID)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleAutoTranslateInTemplate}
-                        disabled={translatingAbs}
-                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
-                      >
-                        {translatingAbs ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Languages className="h-3 w-3" />
-                        )}
-                        {translatingAbs
-                          ? 'Menerjemahkan...'
-                          : isEn
-                            ? 'Auto-Translate EN → ID'
-                            : 'Auto-Translate ID → EN'}
-                      </button>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          abstractEnWords <= 200 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                        }`}
-                      >
-                        {abstractEnWords} / 200 words
-                      </span>
-                    </div>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={data.abstractEn}
-                    onChange={(e) => setData({ ...data, abstractEn: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs italic leading-relaxed"
-                  />
-                  <input
-                    type="text"
-                    value={data.keywordsEn}
-                    onChange={(e) => setData({ ...data, keywordsEn: e.target.value })}
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs italic"
-                  />
-                </div>
-
-                {tpl.usesGraphicalSummary && (
-                  <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50/50 p-3.5">
+                {/* Abstract OR Ringkasan */}
+                {tpl.usesGraphicalSummary ? (
+                  <div className="space-y-4 border-t border-slate-100 pt-4">
                     <div>
-                      <span className="text-xs font-bold text-teal-950">
-                        RINGKASAN &amp; SUMMARY (Khusus Tesis, Disertasi, Prototipe &amp; Proyek — Maks. 2 Halaman)
-                      </span>
-                      <p className="mt-0.5 text-[11px] text-teal-900/75">
-                        Otomatis dibuat sebagai halaman <code>RINGKASAN</code> &amp; <code>SUMMARY</code> (bahasa asing <em>italic</em>) di dalam file <code>.docx</code>.
-                      </p>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-teal-950">
-                        RINGKASAN (Bahasa Indonesia)
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        RINGKASAN (Bahasa Indonesia, maks. 2 halaman)
                       </label>
                       <textarea
-                        rows={3}
+                        rows={5}
                         value={data.ringkasanId || ''}
                         onChange={(e) => setData({ ...data, ringkasanId: e.target.value })}
-                        placeholder="Ringkasan komprehensif latar belakang, metode, hasil utama, dan implikasi..."
-                        className="mt-1 w-full rounded-lg border border-teal-200 bg-white p-2.5 text-xs leading-relaxed"
+                        placeholder="Tulis ringkasan bahasa Indonesia"
+                        className={INPUT_CLASS}
                       />
+                      <input
+                        type="text"
+                        value={data.keywordsId}
+                        onChange={(e) => setData({ ...data, keywordsId: e.target.value })}
+                        placeholder="Kata kunci (maks. 5, pisahkan koma)"
+                        className={INPUT_CLASS}
+                      />
+                      {sortedKwId.length > 0 && (
+                        <p className="mt-1 text-[11.5px] text-slate-500">
+                          Urut abjad ({sortedKwId.length}/5): {sortedKwId.join(', ')}
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-teal-950">
-                        SUMMARY (English — otomatis <em>italic</em> pada naskah ID)
+                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                        SUMMARY (English, otomatis miring di dokumen)
                       </label>
                       <textarea
-                        rows={3}
+                        rows={5}
                         value={data.ringkasanEn || ''}
                         onChange={(e) => setData({ ...data, ringkasanEn: e.target.value })}
-                        placeholder="Comprehensive summary of background, methodology, key findings, and implications..."
-                        className="mt-1 w-full rounded-lg border border-teal-200 bg-white p-2.5 text-xs italic leading-relaxed"
+                        placeholder="Write English summary"
+                        className={`${INPUT_CLASS} italic`}
+                      />
+                      <input
+                        type="text"
+                        value={data.keywordsEn}
+                        onChange={(e) => setData({ ...data, keywordsEn: e.target.value })}
+                        placeholder="Keywords (max 5, comma-separated)"
+                        className={`${INPUT_CLASS} italic`}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 border-t border-slate-100 pt-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12.5px] font-semibold text-slate-700">
+                          ABSTRAK (Bahasa Indonesia)
+                        </label>
+                        <span
+                          className={`text-[11.5px] font-semibold ${
+                            absIdWords <= 200 ? 'text-slate-500' : 'text-rose-700'
+                          }`}
+                        >
+                          {absIdWords} / 200 kata
+                        </span>
+                      </div>
+                      <textarea
+                        rows={5}
+                        value={data.abstractId}
+                        onChange={(e) => setData({ ...data, abstractId: e.target.value })}
+                        placeholder="Tulis abstrak bahasa Indonesia dalam satu paragraf"
+                        className={INPUT_CLASS}
+                      />
+                      <input
+                        type="text"
+                        value={data.keywordsId}
+                        onChange={(e) => setData({ ...data, keywordsId: e.target.value })}
+                        placeholder="Kata kunci (maks. 5, pisahkan koma)"
+                        className={INPUT_CLASS}
+                      />
+                      {sortedKwId.length > 0 && (
+                        <p className="mt-1 text-[11.5px] text-slate-500">
+                          Urut abjad ({sortedKwId.length}/5): {sortedKwId.join(', ')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[12.5px] font-semibold text-slate-700">
+                          ABSTRACT (English, otomatis miring di dokumen)
+                        </label>
+                        <span
+                          className={`text-[11.5px] font-semibold ${
+                            absEnWords <= 200 ? 'text-slate-500' : 'text-rose-700'
+                          }`}
+                        >
+                          {absEnWords} / 200 kata
+                        </span>
+                      </div>
+                      <textarea
+                        rows={5}
+                        value={data.abstractEn}
+                        onChange={(e) => setData({ ...data, abstractEn: e.target.value })}
+                        placeholder="Write English abstract in one paragraph"
+                        className={`${INPUT_CLASS} italic`}
+                      />
+                      <input
+                        type="text"
+                        value={data.keywordsEn}
+                        onChange={(e) => setData({ ...data, keywordsEn: e.target.value })}
+                        placeholder="Keywords (max 5, comma-separated)"
+                        className={`${INPUT_CLASS} italic`}
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="border-t border-slate-100 pt-3">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    {isEn ? 'PREFACE' : 'PRAKATA'}
+                <div className="border-t border-slate-100 pt-4">
+                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                    {isEn ? 'Preface' : 'Prakata'}
                   </label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={data.prakata}
                     onChange={(e) => setData({ ...data, prakata: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed"
+                    placeholder="Tulis prakata dan ucapan terima kasih"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
             )}
 
-            {/* STEP 4: CHAPTERS */}
-            {step === 'chapters' && (
-              <div className="space-y-4">
+            {/* SECTION 4: BAB & TABEL */}
+            {section === 'chapters' && (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">Bab &amp; Tabel</h2>
+                </div>
+
                 {data.templateId === 'skripsi_saintek' && (
-                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-                    <span>
-                      <strong className="text-slate-900">Sertakan Bab II TINJAUAN PUSTAKA (Opsional pada Skripsi Sain-Tek-Kes)</strong>
-                    </span>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-800">
                     <input
                       type="checkbox"
                       checked={data.includeTinjauanPustaka}
                       onChange={(e) => handleToggleTinjauanPustaka(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#0F2B5B]"
+                      className="h-4 w-4 rounded border-slate-300 text-[#0B2545]"
                     />
+                    Sertakan Bab II Tinjauan Pustaka
                   </label>
                 )}
 
-                <div className="max-h-[480px] space-y-4 overflow-y-auto pr-1">
-                  {data.chapters.map((ch) => (
-                    <div key={ch.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-[#0F2B5B]">
+                <div className="space-y-6">
+                  {data.chapters.map((ch, chIdx) => (
+                    <div key={ch.id} className="space-y-3 border-b border-slate-200 pb-5 last:border-b-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[14px] font-bold text-slate-900">
                           {ch.roman} {ch.title}
-                        </h4>
+                        </h3>
                         <button
                           type="button"
-                          onClick={() => handleAddSubchapter(ch.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F2B5B] ring-1 ring-slate-200 hover:bg-slate-50"
+                          onClick={() =>
+                            setData((prev) => ({
+                              ...prev,
+                              chapters: prev.chapters.map((c, idx) =>
+                                c.id !== ch.id
+                                  ? c
+                                  : {
+                                      ...c,
+                                      subchapters: [
+                                        ...c.subchapters,
+                                        {
+                                          id: `sub-${Date.now()}`,
+                                          number: `${idx + 1}.${c.subchapters.length + 1}`,
+                                          title: isEn ? 'New Subchapter' : 'Subbab Baru',
+                                          body: '',
+                                        },
+                                      ],
+                                    },
+                              ),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0B2545] hover:underline"
                         >
-                          <Plus className="h-3 w-3" /> Tambah Subbab
+                          <Plus className="h-3.5 w-3.5" /> Tambah subbab
                         </button>
                       </div>
-                      <div className="mt-3 space-y-2.5">
+
+                      <div className="space-y-3">
                         {ch.subchapters.map((sub) => (
-                          <div key={sub.id} className="rounded-lg bg-white p-3 ring-1 ring-slate-200/70">
-                            <div className="flex items-center gap-2 border-b border-slate-100 pb-1">
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-[#0F2B5B]">
+                          <div key={sub.id} className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-[12.5px] font-bold text-slate-500">
                                 {sub.number}
                               </span>
                               <input
                                 type="text"
                                 value={sub.title}
                                 onChange={(e) =>
-                                  handleUpdateSubchapter(ch.id, sub.id, 'title', e.target.value)
+                                  setData((prev) => ({
+                                    ...prev,
+                                    chapters: prev.chapters.map((c) =>
+                                      c.id !== ch.id
+                                        ? c
+                                        : {
+                                            ...c,
+                                            subchapters: c.subchapters.map((s) =>
+                                              s.id !== sub.id ? s : { ...s, title: e.target.value },
+                                            ),
+                                          },
+                                    ),
+                                  }))
                                 }
-                                className="flex-1 text-xs font-bold text-slate-900 focus:outline-none"
+                                className="flex-1 border-b border-transparent pb-0.5 text-[13px] font-semibold text-slate-900 focus:border-slate-300 focus:outline-none"
                               />
+                              {ch.subchapters.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setData((prev) => ({
+                                      ...prev,
+                                      chapters: prev.chapters.map((c) => {
+                                        if (c.id !== ch.id) return c;
+                                        const rest = c.subchapters.filter((s) => s.id !== sub.id);
+                                        return {
+                                          ...c,
+                                          subchapters: rest.map((s, sIdx) => ({
+                                            ...s,
+                                            number: `${chIdx + 1}.${sIdx + 1}`,
+                                          })),
+                                        };
+                                      }),
+                                    }))
+                                  }
+                                  className="text-slate-400 hover:text-rose-600"
+                                  title="Hapus subbab"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                             </div>
                             <textarea
-                              rows={2}
+                              rows={3}
                               value={sub.body}
+                              placeholder="Tulis isi subbab atau biarkan kosong untuk diisi di Word"
                               onChange={(e) =>
-                                handleUpdateSubchapter(ch.id, sub.id, 'body', e.target.value)
+                                setData((prev) => ({
+                                  ...prev,
+                                  chapters: prev.chapters.map((c) =>
+                                    c.id !== ch.id
+                                      ? c
+                                      : {
+                                          ...c,
+                                          subchapters: c.subchapters.map((s) =>
+                                            s.id !== sub.id ? s : { ...s, body: e.target.value },
+                                          ),
+                                        },
+                                  ),
+                                }))
                               }
-                              className="mt-2 w-full resize-y text-xs leading-relaxed text-slate-700 focus:outline-none"
+                              className="mt-2 w-full resize-y rounded border border-slate-200 bg-slate-50/50 p-2.5 text-[12.5px] leading-relaxed text-slate-800 focus:border-[#0B2545] focus:bg-white focus:outline-none"
                             />
                           </div>
                         ))}
@@ -1243,61 +1785,97 @@ export const TemplateBuilderView: React.FC = () => {
                     </div>
                   ))}
                 </div>
+
+                {data.tables && data.tables.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-200 pt-4">
+                    <h3 className="text-[13px] font-bold text-slate-900">
+                      Tabel Terlampir ({data.tables.length})
+                    </h3>
+                    {data.tables.map((t) => (
+                      <div
+                        key={t.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 px-3.5 py-2.5 text-[12.5px]"
+                      >
+                        <span className="font-medium text-slate-800">
+                          Tabel {t.tableNumber} {t.caption}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={t.targetChapterHint}
+                            onChange={(e) =>
+                              setData((prev) => ({
+                                ...prev,
+                                tables: (prev.tables || []).map((x) =>
+                                  x.id === t.id
+                                    ? {
+                                        ...x,
+                                        targetChapterHint: e.target.value as
+                                          | 'hasil'
+                                          | 'metode'
+                                          | 'pendahuluan',
+                                      }
+                                    : x,
+                                ),
+                              }))
+                            }
+                            className="rounded border border-slate-300 bg-white px-2 py-1 text-[12px]"
+                          >
+                            <option value="pendahuluan">Masuk Pendahuluan</option>
+                            <option value="metode">Masuk Metode</option>
+                            <option value="hasil">Masuk Hasil</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData((prev) => ({
+                                ...prev,
+                                tables: (prev.tables || []).filter((x) => x.id !== t.id),
+                              }))
+                            }
+                            className="text-slate-400 hover:text-rose-600"
+                            title="Hapus tabel"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
-            {/* STEP 5: REFERENCES (CSE 9th + BibTeX Import/Export + Supplement 9) */}
-            {step === 'references' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-4 py-3">
-                  <div className="text-xs">
-                    <strong className="text-indigo-950">Integrasi BibTeX (Zotero / Mendeley / Overleaf)</strong>
-                    <p className="text-[11px] text-indigo-900/75">
-                      Import file <code>.bib</code> langsung ke CSE 9th PPTA IPB atau ekspor seluruh referensi ke <code>.bib</code>.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <input
-                      ref={bibFileInputRef}
-                      type="file"
-                      accept=".bib,.txt"
-                      className="hidden"
-                      onChange={(e) => handleImportBibFile(e.target.files?.[0])}
-                    />
+            {/* SECTION 5: DAFTAR PUSTAKA */}
+            {section === 'references' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">Daftar Pustaka</h2>
+                  <div className="flex items-center gap-3 text-[12.5px] font-semibold">
                     <button
                       type="button"
                       onClick={() => bibFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800"
+                      className="text-[#0B2545] hover:underline"
                     >
-                      <FileUp className="h-3.5 w-3.5" /> Import .bib
+                      Impor .bib
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleExportBib}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-200 hover:bg-indigo-50"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Export .bib
-                    </button>
+                    {data.references.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportBib}
+                        className="text-slate-600 hover:text-slate-950 hover:underline"
+                      >
+                        Ekspor .bib
+                      </button>
+                    )}
                   </div>
-                  {bibImportStatus && (
-                    <p className="w-full text-xs font-semibold text-emerald-800">{bibImportStatus}</p>
-                  )}
                 </div>
 
-                {/* Crossref DOI / Title 1-Click Auto-Fill */}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-900">
-                        <Search className="h-3.5 w-3.5" />
-                        Auto-Fill Pustaka via DOI / Judul Artikel (Crossref API → CSE 9th)
-                      </h4>
-                      <p className="mt-0.5 text-[11px] text-emerald-900/75">
-                        Tempel DOI (mis. <code>10.1038/s41586-020-2649-2</code>) atau ketik judul paper untuk langsung diformat sesuai CSE 9th PPTA IPB.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-2.5 flex gap-2">
+                {/* Search DOI / Title */}
+                <div>
+                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                    Cari lewat DOI atau judul artikel
+                  </label>
+                  <div className="mt-1.5 flex gap-2">
                     <input
                       type="text"
                       value={crQuery}
@@ -1308,45 +1886,65 @@ export const TemplateBuilderView: React.FC = () => {
                           handleCrossrefSearch();
                         }
                       }}
-                      placeholder="Tempel DOI atau ketik judul artikel ilmiah..."
-                      className="flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs focus:border-emerald-600 focus:outline-none"
+                      placeholder="Tempel DOI (mis. 10.1038/...) atau ketik judul"
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleCrossrefSearch}
                       disabled={crLoading || !crQuery.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D7A5F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#09614B] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B2545] px-4 py-2 text-[12.5px] font-semibold text-white transition hover:bg-[#133866] disabled:opacity-50"
                     >
-                      {crLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                      Cari DOI
+                      {crLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="h-3.5 w-3.5" />
+                      )}
+                      Cari
                     </button>
                   </div>
-                  {crError && <p className="mt-2 text-xs font-semibold text-rose-700">{crError}</p>}
+                  {crError && <p className="mt-1.5 text-[12px] text-rose-700">{crError}</p>}
                   {crResults.length > 0 && (
-                    <div className="mt-3 space-y-2">
+                    <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80">
                       {crResults.map((res) => {
                         const fmt = formatBibliographyCSE(res, data.language, true);
                         const added = Boolean(crAddedIds[res.id]);
                         return (
                           <div
                             key={res.id}
-                            className="flex items-start justify-between gap-2 rounded-lg border border-emerald-200/80 bg-white p-2.5 text-xs"
+                            className="flex items-start justify-between gap-3 p-3 text-[13px]"
                           >
-                            <p className="flex-1 font-ppta text-[12.5px] leading-snug text-slate-800">
+                            <p className="font-ppta leading-snug text-slate-800">
                               {fmt.segments.map((seg, i) =>
-                                seg.italic ? <em key={i}>{seg.text}</em> : <span key={i}>{seg.text}</span>,
+                                seg.italic ? (
+                                  <em key={i}>{seg.text}</em>
+                                ) : (
+                                  <span key={i}>{seg.text}</span>
+                                ),
                               )}
                             </p>
                             <button
                               type="button"
-                              onClick={() => handleAddCrossrefResult(res)}
-                              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                              onClick={() => {
+                                setData((prev) => ({
+                                  ...prev,
+                                  references: [
+                                    ...prev.references,
+                                    {
+                                      ...res,
+                                      id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                    },
+                                  ],
+                                }));
+                                setCrAddedIds((prev) => ({ ...prev, [res.id]: true }));
+                              }}
+                              className={`shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-semibold transition ${
                                 added
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-[#0F2B5B] text-white hover:bg-[#173B7A]'
+                                  ? 'bg-teal-50 text-teal-800'
+                                  : 'border border-slate-200 text-slate-800 hover:bg-slate-50'
                               }`}
                             >
-                              {added ? '✓ Ditambah' : '+ Tambah'}
+                              {added ? 'Ditambah' : 'Tambah'}
                             </button>
                           </div>
                         );
@@ -1355,20 +1953,21 @@ export const TemplateBuilderView: React.FC = () => {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F2B5B]">
-                    Tambah Referensi (Auto CSE 9th + Singkatan Penerbit Suplemen 9)
-                  </h4>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {/* Manual Add */}
+                <div className="space-y-3 border-t border-slate-100 pt-4">
+                  <div className="text-[12.5px] font-semibold text-slate-700">Tambah manual</div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <select
                       value={newRef.type}
-                      onChange={(e) => setNewRef({ ...newRef, type: e.target.value as ReferenceType })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                      onChange={(e) =>
+                        setNewRef({ ...newRef, type: e.target.value as ReferenceType })
+                      }
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
                     >
                       <option value="journal">Artikel Jurnal</option>
-                      <option value="book">Buku (Auto-Singkat Penerbit)</option>
-                      <option value="proceeding">Prosiding Seminar</option>
-                      <option value="thesis">Skripsi / Tesis</option>
+                      <option value="book">Buku</option>
+                      <option value="proceeding">Prosiding</option>
+                      <option value="thesis">Skripsi / Tesis / Disertasi</option>
                       <option value="website">Sumber Internet</option>
                     </select>
                     <input
@@ -1376,495 +1975,288 @@ export const TemplateBuilderView: React.FC = () => {
                       placeholder="Penulis (mis. Sunarti E, Purwani R)"
                       value={newRef.authors}
                       onChange={(e) => setNewRef({ ...newRef, authors: e.target.value })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none sm:col-span-2"
                     />
                     <input
                       type="text"
-                      placeholder="Tahun (2025)"
+                      placeholder="Tahun"
                       value={newRef.year}
                       onChange={(e) => setNewRef({ ...newRef, year: e.target.value })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
                     />
                     <input
                       type="text"
-                      placeholder="Judul..."
+                      placeholder="Judul karya"
                       value={newRef.title}
                       onChange={(e) => setNewRef({ ...newRef, title: e.target.value })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none sm:col-span-2"
                     />
                     <input
                       type="text"
                       placeholder={
                         newRef.type === 'book'
-                          ? 'Penerbit (mis. Academic Press → Academic Pr)'
-                          : 'Nama Jurnal / Prosiding / Situs'
+                          ? 'Penerbit (otomatis disingkat sesuai PPTA)'
+                          : newRef.type === 'thesis'
+                            ? 'Institusi (mis. Institut Pertanian Bogor)'
+                            : 'Nama Jurnal / Prosiding / Situs'
                       }
                       value={newRef.source}
                       onChange={(e) => setNewRef({ ...newRef, source: e.target.value })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+                      className={`rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none ${
+                        newRef.type === 'book' ? 'sm:col-span-3' : 'sm:col-span-2'
+                      }`}
                     />
-                    <input
-                      type="text"
-                      placeholder={newRef.type === 'journal' ? 'Vol (12)' : 'Kota (Bogor (ID))'}
-                      value={newRef.type === 'journal' ? newRef.volume || '' : newRef.city || ''}
-                      onChange={(e) =>
-                        setNewRef(
-                          newRef.type === 'journal'
-                            ? { ...newRef, volume: e.target.value }
-                            : { ...newRef, city: e.target.value },
-                        )
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                    />
+                    {newRef.type === 'journal' && (
+                      <input
+                        type="text"
+                        placeholder="Vol(No):Hal"
+                        value={newRef.volume || ''}
+                        onChange={(e) => setNewRef({ ...newRef, volume: e.target.value })}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
+                      />
+                    )}
+                    {(newRef.type === 'thesis' || newRef.type === 'proceeding') && (
+                      <input
+                        type="text"
+                        placeholder="Kota (mis. Bogor)"
+                        value={newRef.city || ''}
+                        onChange={(e) => setNewRef({ ...newRef, city: e.target.value })}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
+                      />
+                    )}
+                    {newRef.type === 'website' && (
+                      <input
+                        type="text"
+                        placeholder="Tautan URL"
+                        value={newRef.doiOrUrl || ''}
+                        onChange={(e) => setNewRef({ ...newRef, doiOrUrl: e.target.value })}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[13px] transition focus:border-[#0B2545] focus:bg-white focus:outline-none"
+                      />
+                    )}
                   </div>
                   {newRef.type === 'book' && newRef.source.trim() && (
-                    <p className="mt-1.5 text-[11px] text-emerald-700">
-                      Singkatan resmi Suplemen 9:{' '}
+                    <p className="text-[12px] text-slate-600">
+                      Singkatan penerbit:{' '}
                       <strong>{abbreviatePublisherSupplement9(newRef.source)}</strong>
                     </p>
                   )}
                   <button
                     type="button"
-                    onClick={handleAddReference}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0D7A5F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#09614B]"
+                    onClick={handleAddManualRef}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-800 transition hover:bg-slate-50"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Tambah Referensi
+                    + Tambah ke daftar
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  {sortedRefs.map((ref) => {
-                    const formatted = formatBibliographyCSE(ref, data.language, true);
-                    const inText = formatInTextCitationCSE(ref.authors, ref.year, data.language);
-                    return (
-                      <div
-                        key={ref.id}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-ppta text-[13px] leading-snug text-slate-900">
-                            {formatted.segments.map((seg, i) =>
-                              seg.italic ? <em key={i}>{seg.text}</em> : <span key={i}>{seg.text}</span>,
-                            )}
-                          </p>
-                          <div className="mt-1 flex items-center gap-2">
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              {inText}
-                            </span>
+                {/* Saved References */}
+                <div className="border-t border-slate-100 pt-4">
+                  {sortedRefs.length === 0 ? (
+                    <p className="text-[13px] text-slate-400">
+                      Belum ada referensi. Cari lewat DOI, impor file .bib, atau tambah manual di atas.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {sortedRefs.map((ref) => {
+                        const fmt = formatBibliographyCSE(ref, data.language, true);
+                        const inText = formatInTextCitationCSE(
+                          ref.authors,
+                          ref.year,
+                          data.language,
+                        );
+                        return (
+                          <div
+                            key={ref.id}
+                            className="flex items-start justify-between gap-3 py-3 text-[13px]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-ppta leading-snug text-slate-900">
+                                {fmt.segments.map((seg, i) =>
+                                  seg.italic ? (
+                                    <em key={i}>{seg.text}</em>
+                                  ) : (
+                                    <span key={i}>{seg.text}</span>
+                                  ),
+                                )}
+                              </p>
+                              <div className="mt-1 flex items-center gap-3 text-[11.5px] text-slate-500">
+                                <span>{inText}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(inText);
+                                    setCopiedId(ref.id);
+                                    setTimeout(() => setCopiedId(null), 1500);
+                                  }}
+                                  className="inline-flex items-center gap-1 font-semibold text-[#0B2545] hover:underline"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  {copiedId === ref.id ? 'Disalin' : 'Salin sitasi'}
+                                </button>
+                              </div>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => copyCitation(ref)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F2B5B] hover:underline"
+                              onClick={() =>
+                                setData({
+                                  ...data,
+                                  references: data.references.filter((r) => r.id !== ref.id),
+                                })
+                              }
+                              className="text-slate-400 hover:text-rose-600"
+                              title="Hapus referensi"
                             >
-                              {copiedId === ref.id ? (
-                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              {copiedId === ref.id ? 'Disalin' : 'Salin Sitasi'}
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setData({ ...data, references: data.references.filter((r) => r.id !== ref.id) })
-                          }
-                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="border-t border-slate-100 pt-3">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    {isEn ? 'BIOGRAPHY' : 'RIWAYAT HIDUP'}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={data.biography}
-                    onChange={(e) => setData({ ...data, biography: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right: Studio A4 Paper Preview Desk */}
-        <div className="studio-canvas rounded-2xl border border-slate-200/80 p-4 xl:col-span-5">
-          <div className="flex flex-col gap-2.5 pb-3">
-            <div className="flex items-center justify-between">
-              <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
-                <Eye className="h-3.5 w-3.5 text-[#0B2545]" />
-                Pratinjau A4
-              </div>
-              <span className="text-[11px] font-medium text-slate-400">
-                {isDigitalCover ? 'Mode Digital' : `Sampul ${faculty.coverColorName}`}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-white/90 p-1 shadow-2xs">
-              {(
-                [
-                  ['cover', 'Sampul'],
-                  ['declaration', 'AI'],
-                  ['highlights', 'Sorotan'],
-                  ['abstract', 'Abstrak'],
-                  ['approval', 'Pengesahan'],
-                  ['chapter1', 'Bab I'],
-                  ['bibliography', 'Pustaka'],
-                ] as const
-              ).map(([p, lbl]) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPreviewPage(p)}
-                  className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
-                    previewPage === p
-                      ? 'bg-[#0B2545] text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="print-area flex justify-center overflow-x-auto py-2">
-            <div
-              className="a4-paper font-ppta relative origin-top overflow-hidden rounded-sm transition-all"
-              style={{
-                width: '100%',
-                maxWidth: '460px',
-                minHeight: '650px',
-                padding: '38px 34px 38px 46px',
-                backgroundColor:
-                  previewPage === 'cover' && !isDigitalCover ? faculty.coverHex : '#FFFFFF',
-                color:
-                  previewPage === 'cover' && !isDigitalCover ? faculty.inkHex : '#111827',
-              }}
-            >
-              {/* Digital Mode 2026 Left-Side IPB Watermark (50% opacity visual indicator) */}
-              {isDigitalCover && (
-                <div className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center justify-center opacity-25">
-                  <div className="-rotate-90 whitespace-nowrap font-sans text-[10px] font-bold tracking-[0.28em] text-[#0F2B5B]">
-                    IPB UNIVERSITY • DIGITAL REPOSITORY WATERMARK 50%
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: COVER (Exact PPTA 2026: Logo IPB 2.5 cm ON TOP, then INSTITUT PERTANIAN BOGOR below!) */}
-              {previewPage === 'cover' && (
-                <div className="flex h-[570px] flex-col items-center justify-between py-2 text-center">
-                  <div className="flex flex-col items-center gap-3">
-                    <img
-                      src="/ipb-logo.png"
-                      alt="Logo Resmi IPB"
-                      className="h-14 w-14 object-contain"
-                    />
-                    <p className="text-[13px] font-bold uppercase tracking-wide">
-                      {isEn ? 'IPB UNIVERSITY' : 'INSTITUT PERTANIAN BOGOR'}
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <p className="text-[13px] font-bold uppercase leading-snug">
-                      {primaryTitle}
-                    </p>
-                    <p className="text-[12px] font-bold uppercase">
-                      {isEn ? tpl.workTitleEn : tpl.workTitleId}
-                    </p>
-                  </div>
-
-                  <div className="space-y-0.5 text-[12px] font-bold uppercase">
-                    {tpl.isGroup ? (
-                      data.groupMembers.map((m) => (
-                        <p key={m.id}>
-                          {m.name} ({m.nim})
-                        </p>
-                      ))
-                    ) : (
-                      <>
-                        <p>{data.authorName}</p>
-                        <p>{data.nim}</p>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="space-y-0.5 text-[12px] font-bold uppercase leading-snug">
-                    <p>{isEn ? faculty.englishName : faculty.name}</p>
-                    <p>{data.studyProgram}</p>
-                    <p>BOGOR</p>
-                    <p>{data.year}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: 2026 AI DECLARATION */}
-              {previewPage === 'declaration' && (
-                <div className="flex h-[570px] flex-col justify-between text-[11px] leading-snug">
-                  <div>
-                    <h3 className="text-center text-[12px] font-bold uppercase">
-                      {isEn
-                        ? `DECLARATION ON ${tpl.workTitleEn}, INFORMATION SOURCES, USE OF AI, AND COPYRIGHT TRANSFER`
-                        : `PERNYATAAN MENGENAI ${tpl.workTitleId}, SUMBER INFORMASI, PENGGUNAAN AI, DAN PELIMPAHAN HAK CIPTA`}
-                    </h3>
-                    <p className="mt-4 indent-6 text-justify">
-                      {isEn
-                        ? `I hereby declare that the ${tpl.workTitleEn.toLowerCase()} entitled "${primaryTitle}" is one of the requirements to obtain ${data.degreeName}.`
-                        : `Dengan ini saya menyatakan bahwa ${tpl.workTitleId.toLowerCase()} dengan judul "${primaryTitle}" merupakan salah satu syarat untuk memperoleh gelar ${data.degreeName}.`}
-                    </p>
-                    <p className="mt-3 rounded bg-indigo-50/70 p-2 indent-4 text-justify ring-1 ring-indigo-100">
-                      {isEn
-                        ? data.usedAi
-                          ? `In the preparation of this work, I used the assistance of artificial intelligence, specifically ${data.aiToolsUsed}, for ${data.aiUsageReason}. After using that tool/service, I reviewed and edited the content and take full responsibility.`
-                          : 'In the preparation of this work, I did not use the assistance of artificial intelligence.'
-                        : data.usedAi
-                          ? `Dalam penyusunan karya ini, saya menggunakan bantuan kecerdasan buatan ${data.aiToolsUsed} untuk ${data.aiUsageReason}. Setelah menggunakan alat/layanan tersebut, saya meninjau dan menyunting konten sesuai kebutuhan serta bertanggung jawab penuh.`
-                          : 'Dalam penyusunan karya ini, saya tidak menggunakan bantuan kecerdasan buatan.'}
-                    </p>
-                    <p className="mt-3 indent-6 text-justify">
-                      {isEn
-                        ? 'I hereby transfer the copyright of my written work to IPB University.'
-                        : 'Dengan ini saya melimpahkan hak cipta dari karya tulis saya kepada Institut Pertanian Bogor.'}
-                    </p>
-                    <div className="mt-8 text-right">
-                      <p>Bogor, {data.graduationMonthYear}</p>
-                      <div className="h-10" />
-                      <p>{data.authorName}</p>
-                      <p>NIM {data.nim}</p>
-                    </div>
-                  </div>
-                  <div className="border-t border-slate-200 pt-2 text-[10px] text-slate-600">
-                    © {isEn ? `Copyright by IPB, ${data.year}` : `Hak Cipta milik IPB, ${data.year}`} — Dilindungi Undang-Undang
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: SOROTAN & GRAPHICAL ABSTRACT */}
-              {previewPage === 'highlights' && (
-                <div className="flex h-[570px] flex-col justify-between text-[11px] leading-snug">
-                  <div>
-                    <div className="text-right text-[11px]">i</div>
-                    <h3 className="text-center text-[13px] font-bold uppercase">
-                      {isEn ? 'HIGHLIGHTS' : 'SOROTAN'}
-                    </h3>
-                    <p className="mt-3 text-justify">
-                      <strong>{data.authorName.toUpperCase()}.</strong> {primaryTitle}.{' '}
-                      {isEn ? 'Supervised by' : 'Dibimbing oleh'} {data.supervisor1Name}.
-                    </p>
-                    <ul className="mt-3 list-disc space-y-1.5 pl-5 text-justify">
-                      {(isEn ? data.highlightsEn : data.highlightsId)
-                        .filter((h) => h.trim())
-                        .map((h, i) => (
-                          <li key={i}>{h}</li>
-                        ))}
-                    </ul>
-
-                    <div className="mt-6 border-t border-dashed border-slate-300 pt-4 text-center">
-                      <div className="text-[11px] font-bold uppercase">
-                        {isEn
-                          ? tpl.usesGraphicalSummary
-                            ? 'GRAPHICAL SUMMARY'
-                            : 'GRAPHICAL ABSTRACT'
-                          : tpl.usesGraphicalSummary
-                            ? 'RINGKASAN VISUAL'
-                            : 'ABSTRAK GRAFIS'}
-                      </div>
-                      <div className="mt-2 flex h-28 items-center justify-center rounded border border-dashed border-slate-300 bg-slate-50 font-sans text-[10px] text-slate-400">
-                        Gambar Abstrak Grafis (Min. 300 DPI • 1 Halaman)
-                      </div>
-                      <p className="mt-2 font-bold">{gaTitleText}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: ABSTRACT */}
-              {previewPage === 'abstract' && (
-                <div className="flex h-[570px] flex-col justify-between text-[11px] leading-tight">
-                  <div>
-                    <div className="text-right text-[11px]">iii</div>
-                    <h3 className="text-center text-[13px] font-bold uppercase">
-                      {isEn ? 'ABSTRACT' : 'ABSTRAK'}
-                    </h3>
-                    <p className="mt-2.5 text-justify">
-                      <strong>{data.authorName.toUpperCase()}.</strong> {primaryTitle}.{' '}
-                      {isEn ? 'Supervised by' : 'Dibimbing oleh'} {data.supervisor1Name}.
-                    </p>
-                    <p className="mt-2.5 indent-6 text-justify">
-                      {isEn ? data.abstractEn : data.abstractId}
-                    </p>
-                    <p className="mt-2.5 text-left">
-                      <strong>{isEn ? 'Keywords:' : 'Kata kunci:'}</strong>{' '}
-                      {(isEn ? sortedKwEn : sortedKwId).join(', ')}
-                    </p>
-                    <div className="mt-4 border-t border-dashed border-slate-200 pt-3 italic text-slate-700">
-                      <div className="text-center text-[11px] font-bold not-italic">
-                        {isEn ? 'ABSTRAK (Italic)' : 'ABSTRACT (Wajib Italic PPTA 2026)'}
-                      </div>
-                      <p className="mt-1.5 line-clamp-4 indent-6 text-justify text-[10.5px]">
-                        {isEn ? data.abstractId : data.abstractEn}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: APPROVAL (Exact Official PPTA 2026 IPB Layout — NO title heading, NO page number, vertical rows) */}
-              {previewPage === 'approval' && (
-                <div className="flex h-[570px] flex-col justify-between text-[10.5px] leading-snug">
-                  <div>
-                    <div className="mt-4 grid grid-cols-[95px_10px_1fr] gap-y-1 text-left">
-                      <div>
-                        {isEn
-                          ? `${tpl.workTitleEn} Title`
-                          : `Judul ${tpl.workTitleId.charAt(0) + tpl.workTitleId.slice(1).toLowerCase()}`}
-                      </div>
-                      <div>:</div>
-                      <div>{primaryTitle}</div>
-
-                      <div>{isEn ? 'Name' : 'Nama'}</div>
-                      <div>:</div>
-                      <div>{data.authorName}</div>
-
-                      <div>{isEn ? 'Student ID (NIM)' : 'NIM'}</div>
-                      <div>:</div>
-                      <div>{data.nim}</div>
-                    </div>
-
-                    <p className="mt-5 text-center">{isEn ? 'Approved by' : 'Disetujui oleh'}</p>
-                    <div className="mt-3 space-y-5">
-                      <div className="flex items-end justify-between gap-3">
-                        <div className="text-left">
-                          <p>{isEn ? '1st supervisor:' : 'Pembimbing 1:'}</p>
-                          <p>{data.supervisor1Name}</p>
-                        </div>
-                        <div className="shrink-0 text-center tracking-tight">__________________</div>
-                      </div>
-                      {data.supervisor2Name && (
-                        <div className="flex items-end justify-between gap-3">
-                          <div className="text-left">
-                            <p>{isEn ? '2nd supervisor:' : 'Pembimbing 2:'}</p>
-                            <p>{data.supervisor2Name}</p>
-                          </div>
-                          <div className="shrink-0 text-center tracking-tight">__________________</div>
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="mt-6 text-center">{isEn ? 'Acknowledged by' : 'Diketahui oleh'}</p>
-                    <div className="mt-3 space-y-5">
-                      <div className="flex items-end justify-between gap-3">
-                        <div className="text-left">
-                          <p>
-                            {isEn
-                              ? `Head of ${data.studyProgram} Study Program:`
-                              : `Ketua Program Studi ${data.studyProgram}:`}
-                          </p>
-                          <p>{data.headOfProdiName}</p>
-                          <p>
-                            {isEn ? 'Employee ID (NIP)' : 'NIP'} {data.headOfProdiNip}
-                          </p>
-                        </div>
-                        <div className="shrink-0 pb-2 text-center tracking-tight">__________________</div>
-                      </div>
-                      {data.showSecondOfficial !== false && (
-                        <div className="flex items-end justify-between gap-3">
-                          <div className="text-left">
-                            <p>{data.headOfDeptTitle}:</p>
-                            <p>{data.headOfDeptName}</p>
-                            <p>
-                              {isEn ? 'Employee ID (NIP)' : 'NIP'} {data.headOfDeptNip}
-                            </p>
-                          </div>
-                          <div className="shrink-0 pb-2 text-center tracking-tight">__________________</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-3 text-[10px]">
-                    <div>
-                      {data.templateId.startsWith('disertasi') ? (
-                        <>
-                          <p>
-                            {isEn ? 'Closed Exam Date' : 'Tanggal Ujian Tertutup'}: {data.examDate}
-                          </p>
-                          <p>
-                            {isEn ? 'Promotion Exam Date' : 'Tanggal Ujian Promosi'}:{' '}
-                            {data.graduationMonthYear}
-                          </p>
-                        </>
-                      ) : (
-                        <p>
-                          {isEn ? 'Exam Date' : 'Tanggal Ujian'}: {data.examDate}
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      {isEn ? 'Completion Date' : 'Tanggal Lulus'}: {data.graduationMonthYear}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: CHAPTER 1 */}
-              {previewPage === 'chapter1' && (
-                <div className="flex h-[570px] flex-col justify-between text-[11px]">
-                  <div style={{ lineHeight: data.spacingMode === 'final_1.0' ? 1.25 : 1.65 }}>
-                    <h3 className="text-center text-[13px] font-bold uppercase">
-                      {data.chapters[0]?.roman} {data.chapters[0]?.title}
-                    </h3>
-                    <div className="mt-4 space-y-3">
-                      {data.chapters[0]?.subchapters.slice(0, 3).map((sub) => (
-                        <div key={sub.id}>
-                          <h4 className="font-bold">
-                            {sub.number} {sub.title}
-                          </h4>
-                          <p className="mt-0.5 indent-6 text-justify">{sub.body}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="text-right text-[10px] text-slate-400">
-                    Mirror Margins • Halaman 2+ bernomor Arab pojok atas (kanan/kiri)
-                  </div>
-                </div>
-              )}
-
-              {/* PREVIEW: BIBLIOGRAPHY */}
-              {previewPage === 'bibliography' && (
-                <div className="flex h-[570px] flex-col justify-between text-[11px] leading-snug">
-                  <div>
-                    <div className="mb-2 text-right text-[11px]">42</div>
-                    <h3 className="text-center text-[13px] font-bold uppercase">
-                      {isEn ? 'REFERENCES' : 'DAFTAR PUSTAKA'}
-                    </h3>
-                    <div className="mt-4 space-y-2.5">
-                      {sortedRefs.map((ref) => {
-                        const formatted = formatBibliographyCSE(ref, data.language, true);
-                        return (
-                          <p key={ref.id} className="pl-6 -indent-6 text-justify">
-                            {formatted.segments.map((seg, i) =>
-                              seg.italic ? <em key={i}>{seg.text}</em> : <span key={i}>{seg.text}</span>,
-                            )}
-                          </p>
                         );
                       })}
                     </div>
-                  </div>
+                  )}
                 </div>
+              </div>
+            )}
+
+            {/* SECTION 6: RIWAYAT HIDUP */}
+            {section === 'biography' && (
+              <div className="space-y-4">
+                <div className="border-b border-slate-100 pb-3">
+                  <h2 className="text-[17px] font-bold text-slate-900">Riwayat Hidup</h2>
+                </div>
+                <textarea
+                  rows={8}
+                  value={data.biography}
+                  onChange={(e) => setData({ ...data, biography: e.target.value })}
+                  placeholder="Tulis riwayat hidup singkat (tempat dan tanggal lahir, riwayat pendidikan, aktivitas atau prestasi)"
+                  className={INPUT_CLASS}
+                />
+              </div>
+            )}
+
+            {/* Clean Bottom Section Footer */}
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+              {prevSection ? (
+                <button
+                  type="button"
+                  onClick={() => setSection(prevSection.id)}
+                  className="text-[13px] font-semibold text-slate-600 hover:text-slate-950"
+                >
+                  ← {prevSection.label}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setScreen(1)}
+                  className="text-[13px] font-semibold text-slate-600 hover:text-slate-950"
+                >
+                  ← Ganti templat
+                </button>
               )}
+
+              <div className="flex items-center gap-3">
+                {nextSection ? (
+                  <>
+                      <button
+                        type="button"
+                        onClick={() => setScreen(3)}
+                        className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        Langsung pratinjau
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSection(nextSection.id)}
+                        className="rounded-xl bg-[#0B2545] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#133866]"
+                      >
+                        Lanjut: {nextSection.label}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setScreen(3)}
+                      className="rounded-xl bg-[#0B2545] px-5 py-2 text-[13px] font-semibold text-white transition hover:bg-[#133866]"
+                    >
+                      Lanjut ke Pratinjau &amp; Unduh
+                    </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* ========================================================================
+          SCREEN 3: PRATINJAU WORD UTUH & UNDUH
+         ======================================================================== */}
+      {screen === 3 && (
+        <GeneratedDocxPreview
+          data={data}
+          templateLabel={isEn ? tpl.labelEn : tpl.labelId}
+          onBackToEdit={() => setScreen(2)}
+          onDownloadDocx={handleDownloadDocx}
+          onDownloadLatex={handleDownloadLatex}
+          downloadingDocx={downloadingDocx}
+          downloadingLatex={downloadingLatex}
+        />
+      )}
+      {clearModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+            onClick={() => setClearModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-[16px] font-bold text-slate-900">Kosongkan Isian?</h3>
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                    Pilih apakah ingin mengosongkan bagian{' '}
+                    <strong className="text-slate-900">{activeSectionLabel}</strong> saja atau
+                    seluruh draf naskah.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClearModalOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Tutup"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-2">
+                <button
+                  type="button"
+                  onClick={handleClearCurrentSection}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-800 transition hover:bg-slate-50"
+                >
+                  Kosongkan Bagian Ini Saja ({activeSectionLabel})
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-[13px] font-semibold text-white transition hover:bg-rose-700"
+                >
+                  Kosongkan Semua Bagian
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClearModalOpen(false)}
+                  className="w-full rounded-xl px-4 py-2 text-[12.5px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

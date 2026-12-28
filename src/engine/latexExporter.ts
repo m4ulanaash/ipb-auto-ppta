@@ -695,6 +695,7 @@ ${isEn ? '\\input{src/abstract/abstract-en}\n\\input{src/abstract/abstract-id}' 
 ${chapterIncludes.join('\n')}
 
 \\clearpage
+\\nocite{*}
 \\printbibliography[title={${isEn ? 'REFERENCES' : 'DAFTAR PUSTAKA'}}]
 \\input{src/backmatter/riwayat-hidup}
 \\end{document}

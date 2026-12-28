@@ -1,90 +1,101 @@
-# IPB Auto PPTA (2026 Edition)
+# IPB Auto PPTA (Edisi 2026)
 
-> **100% Client-Side Web Studio untuk Auto-Checker, Auto-Formatter, Template Generator (Word `.docx` & Overleaf LaTeX `.zip`), Studio Abstrak Bilingual & Tabel Suplemen 5, serta Panduan Interaktif Suplemen 1–9 PPTA IPB University 2026.**
+Aplikasi web berbasis peramban (*100% client-side*) untuk memeriksa kepatuhan, merapikan format secara otomatis, dan menyusun naskah tugas akhir Microsoft Word (`.docx`) maupun paket LaTeX Overleaf (`.zip`) sesuai **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026**.
 
-Seluruh pemrosesan file Microsoft Word (`.docx` / OOXML) berjalan **100% lokal di browser** — naskah tugas akhir tidak pernah dikirim ke server eksternal.
-
----
-
-## Fitur Utama
-
-### 1. Auto-Checker (18 Parameter Resmi PPTA IPB 2026)
-Audit otomatis file `.docx` terhadap **Suplemen 1–9 PPTA IPB University 2026** (ID & EN):
-- Ukuran kertas **A4** (`21,0 × 29,7 cm`) & **Mirror Margins** bolak-balik (`Dalam 4 cm`, `Luar/Atas/Bawah 3 cm`)
-- Tipografi **Times New Roman 12 pt** (blok kode **Courier New 11 pt** dijaga aman), spasi tunggal `1,0`, indent paragraf `1 cm`
-- Hirarki bab tanpa awalan `BAB`/`CHAPTER` (`H1` 14 pt Bold Kapital, `H2` 12 pt Bold, `H3` 12 pt non-bold)
-- Kelengkapan struktur wajib sesuai jenis templat + **Deklarasi AI 2026** + **© Hak Cipta IPB**
-- Batas **Judul ≤ 15 kata inti**, **Sorotan ≤ 100 karakter/poin**, **Abstrak ≤ 200 kata** (bahasa asing *italic*), dan volume kata strata S1/D4 vs S2/S3
-- **Suplemen 4**: Validasi penulisan angka & satuan SI (`20oC → 20 °C`, `100N → 100 N`, `bab ke 4 → bab ke-4`, `2000an → 2000-an`, pemisah desimal `;`, angka 4 digit)
-- **Suplemen 5–6**: Validasi caption tabel/gambar + **deteksi resolusi gambar tertanam ≥ 300 DPI** (`word/media/*`)
-- **Suplemen 7–9**: Sinkronisasi sitasi nama-tahun **CSE 9th** ↔ Daftar Pustaka
-- **Bahasa Ilmiah & EYD V**: Deteksi kata tidak baku (`analisa`, `resiko`, `aktifitas`, `praktek`, dll.), `dimana`/`yang mana`, `dll./dsb.`, sudut pandang orang pertama (`saya/kami/kita`), serta kata kerja non-terukur di Tujuan
-- **1-Klik Auto-Fix** untuk memperbaiki pelanggaran format, sitasi CSE, satuan SI, dan kata baku EYD V secara otomatis
-
-### 2. Auto-Formatter Naskah (`.docx`, `.md`, `.txt`)
-- **Sinkronisasi otomatis** dari tab Auto-Checker tanpa perlu unggah ulang file `.docx`
-- Mode **Upload File** (mempertahankan gambar, tabel, rumus matematika & blok kode Courier New) dan mode **Paste Teks / Markdown**
-- Kontrol selektif tiap perbaikan otomatis + perbandingan skor kepatuhan **Sebelum → Sesudah**
-
-### 3. Template Builder (16 Templat Resmi + Pra-Sidang)
-Mendukung seluruh kategori PPTA 2026 (Bahasa Indonesia & English) dengan **Pratinjau A4 langsung**, **Auto-Save**, dan **Backup / Restore `.json`**:
-- **Skripsi, Tesis & Disertasi**: Skripsi Sain-Tek-Kes, Skripsi Soshum, Tesis Model I & II, Disertasi Model I & II
-- **Prototipe**: Perangkat Lunak (*Software*), Prototipe Fisik, Desain
-- **Proyek**: Rencana Bisnis, Rekomendasi Kebijakan, Karya Multimedia, Kajian Kasus
-- **Tugas Akhir Berkelompok**
-- **Pra-Sidang**: Kolokium / Proposal Penelitian (Sempro) & Makalah Seminar Hasil (Semhas)
-- **Ekspor Word `.docx`** (lengkap dengan Logo Statuta IPB 2,5 cm, **Live TOC Word**, Lembar Pengesahan sesuai template resmi, dan halaman `RINGKASAN`/`SUMMARY`)
-- **Ekspor LaTeX `.zip`** siap unggah ke **Overleaf** (kompatibel LuaLaTeX / Tectonic)
-- **Auto-Fill Pustaka via DOI / Judul (Crossref API → CSE 9th)** + **Import / Export BibTeX (`.bib`)**
-
-### 4. Studio Abstrak Bilingual & Tabel Terbuka (Suplemen 5)
-- **Generator Abstrak 5 Komponen** (Latar Belakang, Tujuan, Metode, Hasil, Implikasi) ≤ 200 kata + Keyword otomatis urut abjad + **Auto-Translate ID ↔ EN**
-- **Generator Tabel Terbuka (Three-Line Table)**: Paste langsung dari **Microsoft Excel / Google Sheets / SPSS**, atur perataan kolom & catatan kaki superskrip, **Salin Langsung ke Microsoft Word / Google Docs** (rapi tanpa merusak indent), atau unduh `.docx`
-
-### 5. Panduan Interaktif Suplemen 1–9, TKT, 300 DPI & Tutorial Video/Audio
-- Daftar warna sampul resmi fakultas/sekolah IPB 2026 (termasuk FTT, FISEMA, FKGiz, SSMI, SB, SV)
-- **Kalkulator TKT / TRL (Level 1–9)** untuk jalur prototipe & riset terapan
-- **Live Tester & Auto-Fix Suplemen 4** (satuan SI)
-- **Cek Resolusi Gambar ≥ 300 DPI** (upload PNG/JPG + pratinjau judul Abstrak Grafis ≤ 6 kata inti)
-- **File CSL Resmi IPB (`ipb.csl` & `ipb-en.csl`)** untuk Zotero, Mendeley & Pandoc + Kamus Singkatan Penerbit Suplemen 9
-- **Tutorial Video Full HD 1080p + Audio Narasi Interaktif (6 Bab)** dengan Mini Floating Player lintas tab
+Seluruh pemrosesan berkas `.docx` berjalan lokal di peramban pengguna sehingga isi naskah tugas akhir tidak pernah dikirim ke server eksternal.
 
 ---
 
-## Tech Stack
+## Ringkasan Ruang Kerja
 
-- **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide Icons
-- **Document Engine (100% Client-Side)**: `docx`, `jszip`, `file-saver`, native browser `DOMParser` / `XMLSerializer`
-- **External Free CORS APIs (Opsional)**: Crossref API (auto-fill DOI/judul) & Google GTX / MyMemory (auto-translate ID↔EN)
+Aplikasi dibagi menjadi empat menu utama yang terpisah secara jelas sesuai alur penyusunan tugas akhir:
+
+### 1. Periksa & Rapikan
+Pemeriksaan dan perbaikan otomatis berkas `.docx` (maupun teks mentah / Markdown) terhadap **18 parameter kepatuhan PPTA IPB 2026**:
+- **Tata Letak & Kertas:** Ukuran kertas A4 (`21,0 x 29,7 cm`), pias bolak-balik (*mirror margins* 4-3-3-3 cm), spasi tunggal `1,0`, perataan *justify*, dan indentasi paragraf `1 cm`.
+- **Tipografi & Hierarki Bab:** Times New Roman 12 pt (dengan perlindungan blok kode Courier New 11 pt), penjudulan bab 14 pt kapital tebal tanpa awalan `BAB`/`CHAPTER`, serta penomoran subbab maksimal 3 tingkat tanpa titik di belakang angka.
+- **Angka, Satuan SI, & EYD V:** Koreksi spasi satuan (`20oC` -> `20 °C`, `100N` -> `100 N`), tanda hubung (`bab ke 4` -> `bab ke-4`, `2000an` -> `2000-an`), bilangan 4 digit, pemisah titik koma pada deret desimal, serta kata baku ilmiah.
+- **Sitasi CSE Edisi ke-9 & Daftar Pustaka:** Auto-italic *et al.*, validasi sinkronisasi sitasi teks terhadap daftar pustaka, dan penyingkatan nama penerbit resmi Suplemen 9.
+- **Tabel & Gambar:** Format tabel terbuka 3 garis horizontal (Suplemen 5) serta pemeriksaan resolusi gambar tertanam minimal 300 DPI.
+- **Pratinjau Interaktif & Review Diff:** Sorotan temuan langsung pada halaman `.docx` hasil render, inspektor perubahan di sisi kanan, dan perbandingan cetak *side-by-side* **Sebelum vs Sesudah** dengan sinkronisasi gulir per halaman.
+
+### 2. Buat Baru
+Alur penyusunan naskah 3 tahap (*Pilih Templat -> Isi Naskah -> Pratinjau & Unduh*) berbasis arsitektur **Modular Block Composer** (`src/engine/pptaBlocks.ts`):
+- **16 Templat Resmi (Bahasa Indonesia & English):** Skripsi (Sain-Tek-Kes & Sos-Eko-Hum), Tesis Model I & II, Disertasi Model I & II, Prototipe (Perangkat Lunak, Fisik, Desain), Proyek (Rencana Bisnis, Risalah Kebijakan, Karya Multimedia, Kajian Kasus), Tugas Akhir Berkelompok, Proposal Kolokium, serta Makalah Seminar Hasil.
+- **Pratinjau Cetak Biru Langsung:** Menampilkan miniatur sampul IPB dan susunan bab otomatis sebelum pengisian dimulai.
+- **Kepatuhan XML OOXML Tingkat Lanjut:** Logo Statuta IPB 2,5 cm, posisi nomor halaman header 2,0 cm, paritas halaman genap (`Tim Penguji`) berhadapan dengan halaman ganjil (`Lembar Pengesahan`), `Heading1`/`Heading2`/`Heading3` Times New Roman hitam di `styles.xml` lengkap dengan `keepNext`, baris tabel dengan `cantSplit` dan `tblHeader`, serta Daftar Isi tanpa garis titik-titik.
+- **Opsi Fleksibel:** Sorotan/Highlights, Abstrak Grafis/Ringkasan Visual, dan Departemen bersifat opsional sesuai ketentuan program studi.
+- **Manajemen Draf & Ekspor:** Simpan/muat draf `.json`, isi otomatis pustaka via DOI/judul, impor/ekspor BibTeX (`.bib`), serta ekspor Word (`.docx`) dan paket Overleaf LaTeX (`.zip`).
+
+### 3. Alat Bantu
+Kumpulan alat interaktif terpadu dalam satu menu:
+- **Penyusun Abstrak:** Penyusun abstrak 5 komponen maksimal 200 kata, pengurutan kata kunci sesuai abjad, terjemahan otomatis ID/EN, dan pengiriman langsung ke menu *Buat Baru*.
+- **Penyusun Tabel:** Editor tabel terbuka 3 garis yang mendukung tempel langsung dari Microsoft Excel, Google Sheets, atau SPSS, catatan kaki bertingkat (`a, b, c, ...`), salin langsung ke Word, serta unduh `.docx`.
+- **Uji Angka & Satuan:** Uji dan perbaikan instan penulisan angka dan satuan SI per paragraf.
+- **Pemeriksa Resolusi Gambar:** Cek dimensi piksel, estimasi DPI cetak pada lebar 14 cm/10 cm, dan penghitung panjang judul visual (maksimal 6 kata inti).
+- **Format Sitasi & Penerbit:** Generator sitasi CSE edisi ke-9 dengan pencarian DOI otomatis serta kamus singkatan resmi nama penerbit.
+- **Penilaian TKT (Prototipe):** Kalkulator indikator Tingkat Kesiapan Teknologi (Level 1 sampai 9) lintas 6 domain riset terapan.
+
+### 4. Panduan & Tutorial
+Dokumentasi ringkas dan media pembelajaran tanpa gangguan formulir:
+- **Panduan Penulisan:** Ringkasan tata letak dan tipografi, daftar warna sampul cetak resmi per fakultas/sekolah, tabel perbandingan kaidah angka dan satuan, kaidah tabel/gambar/nama pengarang mancanegara, serta unduhan file gaya sitasi resmi IPB (`ipb.csl` dan `ipb-en.csl`) untuk Zotero dan Mendeley.
+- **Tutorial:** Video panduan 1080p dan audio narasi 6 bab dengan pemutar mini lintas menu.
+
+---
+
+## Arsitektur Proyek
+
+| Direktori / Modul | Peran |
+|---|---|
+| `src/engine/pptaRules.ts` | Konstanta spesifikasi PPTA 2026, daftar fakultas/sekolah, 16 templat, TKT, dan pemformat sitasi CSE. |
+| `src/engine/pptaBlocks.ts` | Komponen blok modular per bagian dokumen, resep per jalur tugas akhir, dan komposer section deterministik. |
+| `src/engine/pptaGenerator.ts` | Orkestrator pembuatan berkas `.docx`, post-processing XML (`mirrorMargins` & TOC), dan ekspor 1 bab mandiri. |
+| `src/engine/pptaChecker.ts` | Auditor 18 parameter kepatuhan OOXML, pengecekan resolusi gambar, dan validasi sitasi silang. |
+| `src/engine/pptaFormatter.ts` | Engine perbaikan `.docx` in-place (run coalescing, auto-italic *et al.*, tabel terbuka, SI, EYD V) dan pelaporan diff. |
+| `src/engine/pdfDocxSanitizer.ts` | Modul isolasi khusus naskah hasil konversi PDF ke Word agar tidak memengaruhi jalur `.docx` asli. |
+| `src/engine/latexExporter.ts` | Generator paket `.zip` LaTeX siap kompilasi di Overleaf (`biblatex` + `biber`). |
+| `src/components/` | Antarmuka 4 ruang kerja utama, pratinjau `.docx` beranotasi, perbandingan *side-by-side*, dan pemutar tutorial. |
+
+Untuk catatan perjalanan pengembangan, rincian audit teknis, keterbatasan yang diketahui, dan panduan kontribusi, silakan lihat [ROADMAP_AND_STATUS.md](./ROADMAP_AND_STATUS.md).
 
 ---
 
 ## Menjalankan Secara Lokal
 
+Pastikan **Node.js 18+** sudah terpasang.
+
 ```bash
-# 1. Clone repository
-git clone https://github.com/<username>/ipb-auto-ppta.git
+# 1. Kloning repositori
+git clone https://github.com/m4ulanaash/ipb-auto-ppta.git
 cd ipb-auto-ppta
 
-# 2. Install dependencies
+# 2. Pasang dependensi
 npm install
 
-# 3. Jalankan development server
+# 3. Jalankan server pengembangan
 npm run dev
 ```
 
-Buka `http://localhost:5173/` di browser.
+Buka `http://localhost:5173/` pada peramban (atau gunakan `npm run dev -- --port 5180` jika port 5173 sedang digunakan).
 
 ```bash
-# Build produksi
+# Verifikasi TypeScript dan build produksi
 npm run build
 ```
 
 ---
 
-## Referensi & Kredit
+## Teknologi yang Digunakan
 
-- **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026** (Suplemen 1–9 Bahasa Indonesia & English)
-- Adaptasi ekosistem LaTeX & CSL IPB dari [`raihanpka/ipb-thesis-latex`](https://github.com/raihanpka/ipb-thesis-latex) dan `auriza/csl-ipb`
+- **Antarmuka:** React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Lucide Icons, Public Sans & Newsreader
+- **Pemrosesan Dokumen Lokal:** `docx`, `jszip`, `docx-preview`, `file-saver`, native browser `DOMParser` & `XMLSerializer`
+- **Layanan Opsional (CORS Publik):** Crossref API (pencarian metadata DOI/judul) dan layanan terjemahan otomatis ID/EN
 
-> **Catatan:** Aplikasi ini adalah alat bantu independen untuk mempercepat pengecekan dan pemformatan tugas akhir mahasiswa IPB University. Selalu lakukan peninjauan akhir bersama dosen pembimbing dan pedoman resmi terbaru program studi masing-masing.
+---
+
+## Referensi & Catatan
+
+- **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026** (Suplemen 1 sampai 9 Bahasa Indonesia dan Bahasa Inggris).
+- Adaptasi gaya sitasi CSL dan ekosistem LaTeX IPB dari [`bennyistanto/csl-ipb`](https://github.com/bennyistanto/csl-ipb) dan [`raihanpka/ipb-thesis-latex`](https://github.com/raihanpka/ipb-thesis-latex).
+
+> **Catatan:** Aplikasi ini adalah alat bantu independen untuk mempercepat pengecekan dan penyiapan format naskah tugas akhir. Tetap lakukan peninjauan akhir bersama dosen pembimbing dan pedoman terbaru program studi masing-masing.

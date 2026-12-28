@@ -41,7 +41,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
         detail: 'Baru mulai dari nol → buka Template Builder. Draf .docx sudah ada → buka Auto-Checker. Butuh abstrak/tabel cepat → buka Abstrak & Tabel.',
       },
     ],
-    proTip: 'Kamu bisa menyalakan audio di sini lalu klik tombol "Praktik Langsung" — Mini Audio Player akan tetap berjalan di pojok kanan bawah saat kamu mencoba fiturnya!',
+    proTip: 'Kamu bisa menyalakan audio di sini lalu klik tombol "Praktik Langsung", dan pemutar mini akan tetap berjalan di pojok kanan bawah.',
     transcript:
       'Halo! Selamat datang di panduan audio IPB Auto PPTA edisi 2026. Aplikasi ini dirancang khusus untuk membantu mahasiswa IPB University menyiapkan naskah tugas akhir, mulai dari kolokium, seminar hasil, skripsi, tesis, disertasi, sampai prototipe dan proyek, sesuai Suplemen 1–9 Pedoman Penyajian Tugas Akhir IPB terbaru. Seluruh file Word kamu diproses 100% secara lokal langsung di browser, jadi data penelitian dan naskahmu tetap aman. Di sisi kiri layar terdapat menu utama yang dikelompokkan dalam tiga bagian: Dokumen, Penyusunan, dan Referensi.',
   },

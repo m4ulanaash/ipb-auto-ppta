@@ -94,7 +94,7 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'FTT',
-    name: 'Fakultas Teknologi Pertanian / Teknik (FTT)',
+    name: 'Fakultas Teknologi Pertanian',
     englishName: 'Faculty of Agricultural Engineering and Technology',
     coverColorName: 'Merah',
     coverHex: '#A61C1C',
@@ -124,7 +124,7 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'FISEMA',
-    name: 'Fakultas Ilmu Sosial, Ekologi Manusia, dan Humaniora (FISEMA)',
+    name: 'Fakultas Ilmu Sosial, Ekologi Manusia, dan Humaniora',
     englishName: 'Faculty of Social Sciences, Human Ecology, and Humanities',
     coverColorName: 'Hijau Toska',
     coverHex: '#0D8A7B',
@@ -134,7 +134,7 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'FKGIZ',
-    name: 'Fakultas Kedokteran dan Gizi (FKGiz)',
+    name: 'Fakultas Kedokteran dan Gizi',
     englishName: 'Faculty of Medicine and Nutrition',
     coverColorName: 'Sage',
     coverHex: '#7D9B76',
@@ -144,7 +144,7 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'SSMI',
-    name: 'Sekolah Sains Data, Matematika, dan Informatika (SSMI)',
+    name: 'Sekolah Sains Data, Matematika, dan Informatika',
     englishName: 'School of Data Science, Mathematics, and Informatics',
     coverColorName: 'Terakota',
     coverHex: '#B8523A',
@@ -154,7 +154,7 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'SB',
-    name: 'Sekolah Bisnis (SB)',
+    name: 'Sekolah Bisnis',
     englishName: 'School of Business',
     coverColorName: 'Marun',
     coverHex: '#7A1C2E',
@@ -164,8 +164,8 @@ export const IPB_FACULTIES: FacultyInfo[] = [
   },
   {
     code: 'SV',
-    name: 'Sekolah Vokasi / Sarjana Terapan',
-    englishName: 'Vocational School (Applied Bachelor)',
+    name: 'Sekolah Vokasi',
+    englishName: 'Vocational School',
     coverColorName: 'Magenta',
     coverHex: '#B91C73',
     inkHex: '#FFFFFF',
@@ -214,21 +214,61 @@ export interface TemplateSpec {
   requiredSectionsEn: { key: string; label: string; aliases: RegExp }[];
 }
 
-const COMMON_FRONT_ID = [
+const COMMON_FRONT_ABSTRAK_ID = [
   { key: 'pernyataan', label: 'Pernyataan Tugas Akhir, Penggunaan AI & Hak Cipta', aliases: /pernyataan\s+mengenai|penggunaan\s+ai|pelimpahan\s+hak\s+cipta/i },
   { key: 'sorotan', label: 'Sorotan / Highlights', aliases: /^(sorotan|highlights)$/im },
-  { key: 'abstrak_grafis', label: 'Abstrak Grafis / Ringkasan Visual', aliases: /^(abstrak\s+grafis|graphical\s+abstract|ringkasan\s+visual|graphical\s+summary)$/im },
+  { key: 'abstrak_grafis', label: 'Abstrak Grafis & Graphical Abstract', aliases: /^(abstrak\s+grafis|graphical\s+abstract)$/im },
   { key: 'abstrak', label: 'Abstrak (ID) & Abstract (EN)', aliases: /^abstrak$/im },
   { key: 'pengesahan', label: 'Tim Penguji & Lembar Pengesahan', aliases: /disetujui\s+oleh|lembar\s+pengesahan|tim\s+penguji/i },
   { key: 'prakata', label: 'Prakata', aliases: /^(prakata|kata\s+pengantar)$/im },
   { key: 'daftar_isi', label: 'Daftar Isi', aliases: /^daftar\s+isi$/im },
 ];
 
-const COMMON_FRONT_EN = [
+const COMMON_FRONT_ABSTRAK_EN = [
+  { key: 'pernyataan', label: 'Declaration, Use of AI & Copyright Transfer', aliases: /declaration\s+on|use\s+of\s+ai|copyright\s+transfer/i },
+  { key: 'sorotan', label: 'Highlights / Sorotan', aliases: /^(highlights|sorotan)$/im },
+  { key: 'abstrak_grafis', label: 'Graphical Abstract & Abstrak Grafis', aliases: /^(graphical\s+abstract|abstrak\s+grafis)$/im },
+  { key: 'abstrak', label: 'Abstract (EN) & Abstrak (ID)', aliases: /^abstract$/im },
+  { key: 'pengesahan', label: 'Examiner Panel & Approval Page', aliases: /approved\s+by|examiner\s+panel|acknowledged\s+by/i },
+  { key: 'prakata', label: 'Preface', aliases: /^(preface|foreword)$/im },
+  { key: 'daftar_isi', label: 'Table of Contents', aliases: /^table\s+of\s+contents$/im },
+];
+
+const COMMON_FRONT_RINGKASAN_ID = [
+  { key: 'pernyataan', label: 'Pernyataan Tugas Akhir, Penggunaan AI & Hak Cipta', aliases: /pernyataan\s+mengenai|penggunaan\s+ai|pelimpahan\s+hak\s+cipta/i },
+  { key: 'sorotan', label: 'Sorotan / Highlights', aliases: /^(sorotan|highlights)$/im },
+  { key: 'ringkasan_visual', label: 'Ringkasan Visual & Graphical Summary', aliases: /^(ringkasan\s+visual|graphical\s+summary|abstrak\s+grafis|graphical\s+abstract)$/im },
+  { key: 'ringkasan', label: 'Ringkasan (ID) & Summary (EN)', aliases: /^(ringkasan|summary)$/im },
+  { key: 'pengesahan', label: 'Tim Penguji & Lembar Pengesahan', aliases: /disetujui\s+oleh|lembar\s+pengesahan|tim\s+penguji/i },
+  { key: 'prakata', label: 'Prakata', aliases: /^(prakata|kata\s+pengantar)$/im },
+  { key: 'daftar_isi', label: 'Daftar Isi', aliases: /^daftar\s+isi$/im },
+];
+
+const COMMON_FRONT_RINGKASAN_EN = [
+  { key: 'pernyataan', label: 'Declaration, Use of AI & Copyright Transfer', aliases: /declaration\s+on|use\s+of\s+ai|copyright\s+transfer/i },
+  { key: 'sorotan', label: 'Highlights / Sorotan', aliases: /^(highlights|sorotan)$/im },
+  { key: 'ringkasan_visual', label: 'Graphical Summary & Ringkasan Visual', aliases: /^(graphical\s+summary|ringkasan\s+visual|graphical\s+abstract|abstrak\s+grafis)$/im },
+  { key: 'ringkasan', label: 'Summary (EN) & Ringkasan (ID)', aliases: /^(summary|ringkasan)$/im },
+  { key: 'pengesahan', label: 'Examiner Panel & Approval Page', aliases: /approved\s+by|examiner\s+panel|acknowledged\s+by/i },
+  { key: 'prakata', label: 'Preface', aliases: /^(preface|foreword)$/im },
+  { key: 'daftar_isi', label: 'Table of Contents', aliases: /^table\s+of\s+contents$/im },
+];
+
+const COMMON_FRONT_FLEX_ID = [
+  { key: 'pernyataan', label: 'Pernyataan Tugas Akhir, Penggunaan AI & Hak Cipta', aliases: /pernyataan\s+mengenai|penggunaan\s+ai|pelimpahan\s+hak\s+cipta/i },
+  { key: 'sorotan', label: 'Sorotan / Highlights', aliases: /^(sorotan|highlights)$/im },
+  { key: 'abstrak_grafis', label: 'Abstrak Grafis / Ringkasan Visual', aliases: /^(abstrak\s+grafis|graphical\s+abstract|ringkasan\s+visual|graphical\s+summary)$/im },
+  { key: 'abstrak_atau_ringkasan', label: 'Abstrak (S1) / Ringkasan (S2–S3)', aliases: /^(abstrak|ringkasan)$/im },
+  { key: 'pengesahan', label: 'Tim Penguji & Lembar Pengesahan', aliases: /disetujui\s+oleh|lembar\s+pengesahan|tim\s+penguji/i },
+  { key: 'prakata', label: 'Prakata', aliases: /^(prakata|kata\s+pengantar)$/im },
+  { key: 'daftar_isi', label: 'Daftar Isi', aliases: /^daftar\s+isi$/im },
+];
+
+const COMMON_FRONT_FLEX_EN = [
   { key: 'pernyataan', label: 'Declaration, Use of AI & Copyright Transfer', aliases: /declaration\s+on|use\s+of\s+ai|copyright\s+transfer/i },
   { key: 'sorotan', label: 'Highlights / Sorotan', aliases: /^(highlights|sorotan)$/im },
   { key: 'abstrak_grafis', label: 'Graphical Abstract / Graphical Summary', aliases: /^(graphical\s+abstract|graphical\s+summary|ringkasan\s+visual)$/im },
-  { key: 'abstrak', label: 'Abstract (EN) & Abstrak (ID)', aliases: /^abstract$/im },
+  { key: 'abstrak_atau_ringkasan', label: 'Abstract (S1) / Summary (S2–S3)', aliases: /^(abstract|summary)$/im },
   { key: 'pengesahan', label: 'Examiner Panel & Approval Page', aliases: /approved\s+by|examiner\s+panel|acknowledged\s+by/i },
   { key: 'prakata', label: 'Preface', aliases: /^(preface|foreword)$/im },
   { key: 'daftar_isi', label: 'Table of Contents', aliases: /^table\s+of\s+contents$/im },
@@ -291,8 +331,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Skripsi — Rumpun Sains, Teknik & Kesehatan',
-    labelEn: 'Undergraduate Thesis — Science, Engineering & Health',
+    labelId: 'Skripsi: Rumpun Sains, Teknik & Kesehatan',
+    labelEn: 'Undergraduate Thesis: Science, Engineering & Health',
     shortLabel: 'Skripsi Sain-Tek-Kes',
     workTitleId: 'SKRIPSI',
     workTitleEn: 'UNDERGRADUATE THESIS',
@@ -300,16 +340,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     wordRange: { min: 5000, max: 20000 },
     usesGraphicalSummary: false,
     defaultFacultyCode: 'FMIPA',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_ABSTRAK_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_ABSTRAK_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
   },
   skripsi_sosek: {
     id: 'skripsi_sosek',
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Skripsi — Rumpun Sosial, Ekonomi & Humaniora',
-    labelEn: 'Undergraduate Thesis — Social, Economics & Humanities',
+    labelId: 'Skripsi: Rumpun Sosial, Ekonomi & Humaniora',
+    labelEn: 'Undergraduate Thesis: Social, Economics & Humanities',
     shortLabel: 'Skripsi Sos-Eko-Hum',
     workTitleId: 'SKRIPSI',
     workTitleEn: 'UNDERGRADUATE THESIS',
@@ -317,16 +357,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     wordRange: { min: 5000, max: 20000 },
     usesGraphicalSummary: false,
     defaultFacultyCode: 'FEM',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_ABSTRAK_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_ABSTRAK_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
   },
   tesis_m1: {
     id: 'tesis_m1',
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Tesis (Model I — Monograf)',
-    labelEn: "Master's Thesis (Model I — Monograph)",
+    labelId: 'Tesis Model I (Buku Utuh / Monograf)',
+    labelEn: "Master's Thesis Model I (Monograph)",
     shortLabel: 'Tesis Model I',
     workTitleId: 'TESIS',
     workTitleEn: "MASTER'S THESIS",
@@ -334,16 +374,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     wordRange: { min: 10000, max: 40000 },
     usesGraphicalSummary: true,
     defaultFacultyCode: 'SPS_M',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_RINGKASAN_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_RINGKASAN_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
   },
   tesis_m2: {
     id: 'tesis_m2',
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Tesis (Model II — Rangkaian Topik / Artikel)',
-    labelEn: "Master's Thesis (Model II — Series of Articles)",
+    labelId: 'Tesis Model II (Kumpulan Artikel / Topik)',
+    labelEn: "Master's Thesis Model II (Series of Articles)",
     shortLabel: 'Tesis Model II',
     workTitleId: 'TESIS',
     workTitleEn: "MASTER'S THESIS",
@@ -352,16 +392,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     isModelII: true,
     defaultFacultyCode: 'SPS_M',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...MODEL2_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...MODEL2_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_RINGKASAN_ID, ...MODEL2_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_RINGKASAN_EN, ...MODEL2_BODY_EN, ...COMMON_BACK_EN],
   },
   disertasi_m1: {
     id: 'disertasi_m1',
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Disertasi (Model I — Monograf)',
-    labelEn: 'Dissertation (Model I — Monograph)',
+    labelId: 'Disertasi Model I (Buku Utuh / Monograf)',
+    labelEn: 'Dissertation Model I (Monograph)',
     shortLabel: 'Disertasi Model I',
     workTitleId: 'DISERTASI',
     workTitleEn: 'DISSERTATION',
@@ -369,16 +409,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     wordRange: { min: 10000, max: 40000 },
     usesGraphicalSummary: true,
     defaultFacultyCode: 'SPS_D',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_RINGKASAN_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_RINGKASAN_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
   },
   disertasi_m2: {
     id: 'disertasi_m2',
     category: 'thesis',
     categoryLabelId: '1. Skripsi, Tesis & Disertasi',
     categoryLabelEn: '1. Thesis & Dissertation',
-    labelId: 'Disertasi (Model II — Min. 3 Artikel/Publikasi)',
-    labelEn: 'Dissertation (Model II — Min. 3 Articles)',
+    labelId: 'Disertasi Model II (Min. 3 Artikel / Publikasi)',
+    labelEn: 'Dissertation Model II (Min. 3 Articles)',
     shortLabel: 'Disertasi Model II',
     workTitleId: 'DISERTASI',
     workTitleEn: 'DISSERTATION',
@@ -387,16 +427,16 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     isModelII: true,
     defaultFacultyCode: 'SPS_D',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...MODEL2_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...MODEL2_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_RINGKASAN_ID, ...MODEL2_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_RINGKASAN_EN, ...MODEL2_BODY_EN, ...COMMON_BACK_EN],
   },
   prototipe_software: {
     id: 'prototipe_software',
     category: 'prototype',
     categoryLabelId: '2. Prototipe',
     categoryLabelEn: '2. Prototype',
-    labelId: 'Prototipe — Perangkat Lunak (Software)',
-    labelEn: 'Prototype — Software',
+    labelId: 'Prototipe: Perangkat Lunak (Software)',
+    labelEn: 'Prototype: Software',
     shortLabel: 'Perangkat Lunak',
     workTitleId: 'PERANGKAT LUNAK',
     workTitleEn: 'SOFTWARE',
@@ -405,12 +445,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'SSMI',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+perangkat\s+lunak/i, 'I DESKRIPSI PERANGKAT LUNAK'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/software\s+description/i, 'I SOFTWARE DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -420,8 +460,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'prototype',
     categoryLabelId: '2. Prototipe',
     categoryLabelEn: '2. Prototype',
-    labelId: 'Prototipe — Prototipe Fisik',
-    labelEn: 'Prototype — Physical Prototype',
+    labelId: 'Prototipe: Prototipe Fisik',
+    labelEn: 'Prototype: Physical Prototype',
     shortLabel: 'Prototipe Fisik',
     workTitleId: 'PROTOTIPE FISIK',
     workTitleEn: 'PHYSICAL PROTOTYPE',
@@ -430,12 +470,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'FTT',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+prototipe\s+fisik/i, 'I DESKRIPSI PROTOTIPE FISIK'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/physical\s+prototype\s+description/i, 'I PHYSICAL PROTOTYPE DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -445,8 +485,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'prototype',
     categoryLabelId: '2. Prototipe',
     categoryLabelEn: '2. Prototype',
-    labelId: 'Prototipe — Desain',
-    labelEn: 'Prototype — Design',
+    labelId: 'Prototipe: Desain',
+    labelEn: 'Prototype: Design',
     shortLabel: 'Desain',
     workTitleId: 'DESAIN',
     workTitleEn: 'DESIGN',
@@ -455,12 +495,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'FAPERTA',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+desain/i, 'I DESKRIPSI DESAIN'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/design\s+description/i, 'I DESIGN DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -470,8 +510,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'project',
     categoryLabelId: '3. Proyek',
     categoryLabelEn: '3. Project',
-    labelId: 'Proyek — Rencana Bisnis (Business Plan)',
-    labelEn: 'Project — Business Plan',
+    labelId: 'Proyek: Rencana Bisnis (Business Plan)',
+    labelEn: 'Project: Business Plan',
     shortLabel: 'Rencana Bisnis',
     workTitleId: 'RENCANA BISNIS',
     workTitleEn: 'BUSINESS PLAN',
@@ -480,12 +520,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'SB',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+rencana\s+bisnis/i, 'I DESKRIPSI RENCANA BISNIS'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/business\s+plan\s+description/i, 'I BUSINESS PLAN DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -495,8 +535,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'project',
     categoryLabelId: '3. Proyek',
     categoryLabelEn: '3. Project',
-    labelId: 'Proyek — Risalah Kebijakan (Policy Brief)',
-    labelEn: 'Project — Policy Brief',
+    labelId: 'Proyek: Risalah Kebijakan (Policy Brief)',
+    labelEn: 'Project: Policy Brief',
     shortLabel: 'Risalah Kebijakan',
     workTitleId: 'RISALAH KEBIJAKAN',
     workTitleEn: 'POLICY BRIEF',
@@ -505,12 +545,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'FISEMA',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+risalah\s+kebijakan/i, 'I DESKRIPSI RISALAH KEBIJAKAN'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/policy\s+brief\s+description/i, 'I POLICY BRIEF DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -520,8 +560,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'project',
     categoryLabelId: '3. Proyek',
     categoryLabelEn: '3. Project',
-    labelId: 'Proyek — Produk Multimedia',
-    labelEn: 'Project — Multimedia Product',
+    labelId: 'Proyek: Produk Multimedia',
+    labelEn: 'Project: Multimedia Product',
     shortLabel: 'Produk Multimedia',
     workTitleId: 'PRODUK MULTIMEDIA',
     workTitleEn: 'MULTIMEDIA PRODUCT',
@@ -530,12 +570,12 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'SV',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+produk\s+multimedia/i, 'I DESKRIPSI PRODUK MULTIMEDIA'),
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/multimedia\s+product\s+description/i, 'I MULTIMEDIA PRODUCT DESCRIPTION'),
       ...COMMON_BACK_EN,
     ],
@@ -545,8 +585,8 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'project',
     categoryLabelId: '3. Proyek',
     categoryLabelEn: '3. Project',
-    labelId: 'Proyek — Studi Kasus (Case Study)',
-    labelEn: 'Project — Case Study',
+    labelId: 'Proyek: Studi Kasus (Case Study)',
+    labelEn: 'Project: Case Study',
     shortLabel: 'Studi Kasus',
     workTitleId: 'STUDI KASUS',
     workTitleEn: 'CASE STUDY',
@@ -555,7 +595,7 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     usesGraphicalSummary: true,
     defaultFacultyCode: 'FEM',
     requiredSectionsId: [
-      ...COMMON_FRONT_ID,
+      ...COMMON_FRONT_FLEX_ID,
       { key: 'pendahuluan', label: 'I PENDAHULUAN', aliases: /pendahuluan/im },
       { key: 'metode', label: 'METODE', aliases: /metode/im },
       { key: 'kasus', label: 'DESKRIPSI DAN ANALISIS KASUS', aliases: /deskripsi\s+dan\s+analisis\s+kasus/im },
@@ -563,7 +603,7 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
       ...COMMON_BACK_ID,
     ],
     requiredSectionsEn: [
-      ...COMMON_FRONT_EN,
+      ...COMMON_FRONT_FLEX_EN,
       { key: 'pendahuluan', label: 'I INTRODUCTION', aliases: /introduction/im },
       { key: 'metode', label: 'METHODS', aliases: /methods?/im },
       { key: 'kasus', label: 'CASE DESCRIPTION AND ANALYSIS', aliases: /case\s+description\s+and\s+analysis/im },
@@ -583,11 +623,11 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     workTitleEn: 'GROUP FINAL PROJECT',
     degreeStrata: 'sarjana',
     wordRange: { min: 5000, max: 20000 },
-    usesGraphicalSummary: true,
+    usesGraphicalSummary: false,
     isGroup: true,
     defaultFacultyCode: 'SV',
-    requiredSectionsId: [...COMMON_FRONT_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [...COMMON_FRONT_ABSTRAK_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
+    requiredSectionsEn: [...COMMON_FRONT_ABSTRAK_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
   },
   kolokium_sempro: {
     id: 'kolokium_sempro',
@@ -683,7 +723,7 @@ export const PPTA_SPECS = {
       mirror: false,
     },
     seminar_3333: {
-      label: 'Simetris / Tugas Akhir Kelompok (Semua Sisi 3 cm)',
+      label: 'Simetris 3 cm (Makalah Seminar / Kustom; TA Kelompok tetap Dalam 4 cm via Gutter 1 cm)',
       topCm: 3.0,
       bottomCm: 3.0,
       leftCm: 3.0,
@@ -800,17 +840,30 @@ export const SUPPLEMENT_9_PUBLISHERS: { full: string; abbr: string }[] = [
   { full: 'Churchill Livingstone, Inc', abbr: 'Churchill Livingstone' },
   { full: 'Cornell University Press', abbr: 'Cornell Univ Pr' },
   { full: 'CRC Press, Inc', abbr: 'CRC Pr' },
+  { full: 'David R. Godine, Publisher', abbr: 'DR. Godine' },
+  { full: 'Douglas & McIntyre', abbr: 'Douglas & McIntyre' },
   { full: 'Dover Publications, Inc', abbr: 'Dover' },
-  { full: 'Elsevier Science Publishing Co., Inc', abbr: 'Elsevier' },
+  { full: 'Elsevier Science Publishing Co., Inc', abbr: 'Elsevier Science' },
+  { full: 'Éditions Flammarion', abbr: 'Flammarion' },
+  { full: 'Futura Publishing Co., Inc.', abbr: 'Futura' },
+  { full: 'The Galileo Press', abbr: 'Galileo' },
   { full: 'Geological Society of America', abbr: 'Geological Soc of America' },
+  { full: 'Graphics Press', abbr: 'Graphics Pr' },
   { full: 'Harper & Row, Publisher, Inc.', abbr: 'Harper & Row' },
   { full: 'Harvard University Press', abbr: 'Harvard Univ Pr' },
+  { full: 'Henry Holt & Co., Inc.', abbr: 'Henry Holt' },
+  { full: 'Inkata Press Pty Ltd', abbr: 'Inkata' },
   { full: 'International Organization for Standardization', abbr: 'ISO' },
-  { full: 'John Wiley & Sons', abbr: 'Wiley' },
+  { full: 'Jackdaw Press', abbr: 'Jackdaw Pr' },
+  { full: 'John Wiley & Sons', abbr: 'J Wiley' },
   { full: 'Jones & Bartlett Publishers, Inc.', abbr: 'Jones & Bartlett' },
+  { full: 'The Keynes Press', abbr: 'Keynes' },
+  { full: 'Les Éditions INSERM', abbr: 'Éditions INSERM' },
+  { full: 'Little, Brown and Company', abbr: 'Little, Brown' },
   { full: 'Longman Group', abbr: 'Longman' },
   { full: 'Macmillan Publishing Co., Inc.', abbr: 'Macmillan' },
   { full: 'McGraw-Hill Book Company', abbr: 'McGraw-Hill' },
+  { full: 'McGraw-Hill, Inc.', abbr: 'McGraw-Hill' },
   { full: 'Merck & Co., Inc.', abbr: 'Merck & Co' },
   { full: 'Merriam-Webster Inc., Publishers', abbr: 'Merriam-Webster' },
   { full: 'The MIT Press', abbr: 'MIT Pr' },
@@ -818,10 +871,12 @@ export const SUPPLEMENT_9_PUBLISHERS: { full: string; abbr: string }[] = [
   { full: 'Prentice-Hall, Inc.', abbr: 'Prentice-Hall' },
   { full: 'Routledge Chapman & Hall', abbr: 'Routledge Chapman & Hall' },
   { full: 'Sage Publications, Inc.', abbr: 'Sage' },
+  { full: 'The Shoe String Press, Inc.', abbr: 'Shoe String' },
   { full: 'Sinauer Associates', abbr: 'Sinauer' },
   { full: 'Springer Publishing Company', abbr: 'Springer Publishing' },
   { full: 'Springer-Verlag', abbr: 'Springer-Verlag' },
-  { full: 'The University of Chicago Press', abbr: 'Univ of Chicago Pr' },
+  { full: 'The University of Chicago Press', abbr: 'Univ Chicago Pr' },
+  { full: 'United States Pharmacopeial Convention', abbr: 'US Pharmacopeial Convention' },
   { full: 'Van Nostrand Reinhold Company', abbr: 'Van Nostrand Reinhold' },
   { full: 'W.B. Saunders Company', abbr: 'WB Saunders' },
   { full: 'W.H. Freeman & Company', abbr: 'WH Freeman' },
@@ -917,28 +972,96 @@ export const SUPPLEMENT_7_AUTHOR_RULES = [
 ];
 
 /**
- * Official Supplement 3 — TKT / TRL 9-Level Descriptors (6 IPB Domains)
+ * Official Supplement 3: TKT / TRL 9-Level Descriptors (6 IPB Domains)
  */
 export const SUPPLEMENT_3_TRL_DOMAINS = [
   { id: 'agro', label: 'Pertanian, Perikanan & Peternakan' },
   { id: 'software', label: 'Perangkat Lunak (Software)' },
   { id: 'engineering', label: 'Umum & Rekayasa (Engineering)' },
   { id: 'pharma', label: 'Farmasi' },
-  { id: 'meddev', label: 'Kesehatan — Alat Kesehatan (Alkes)' },
-  { id: 'vaccine', label: 'Kesehatan — Vaksin & Produk Hayati' },
+  { id: 'meddev', label: 'Kesehatan: Alat Kesehatan (Alkes)' },
+  { id: 'vaccine', label: 'Kesehatan: Vaksin & Produk Hayati' },
 ] as const;
 
-export const TRL_LEVELS = [
-  { level: 1, phase: 'Riset Dasar', title: 'Prinsip dasar teknologi telah diteliti dan dilaporkan', indicator: 'Studi literatur, perumusan prinsip ilmiah dasar, atau hipotesis konseptual selesai.' },
-  { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep dan/atau aplikasi teknologi', indicator: 'Konsep desain/arsitektur/algoritma dirumuskan dengan analisis analitik awal.' },
-  { level: 3, phase: 'Riset Dasar', title: 'Pembuktian konsep (Proof of Concept) secara analitik & eksperimental', indicator: 'Uji fungsi kritis komponen/modul berhasil di skala laboratorium/simulasi.' },
-  { level: 4, phase: 'Riset Terapan', title: 'Validasi komponen/kode dalam lingkungan laboratorium', indicator: 'Integrasi komponen dasar teruji konsisten pada lingkungan terkendali.' },
-  { level: 5, phase: 'Riset Terapan', title: 'Validasi komponen/sistem dalam lingkungan yang relevan', indicator: 'Prototipe diuji dengan data/kondisi mendekati operasional nyata (lapangan terbatas).' },
-  { level: 6, phase: 'Riset Terapan', title: 'Demonstrasi model/prototipe di lingkungan relevan', indicator: 'Prototipe lengkap/beta teruji fungsional penuh pada simulasi/skala pilot.' },
-  { level: 7, phase: 'Pengembangan', title: 'Demonstrasi prototipe sistem pada lingkungan operasional sebenarnya', indicator: 'Uji coba langsung bersama pengguna akhir di lingkungan operasional nyata.' },
-  { level: 8, phase: 'Pengembangan', title: 'Sistem lengkap dan memenuhi syarat (qualified) melalui pengujian & demonstrasi', indicator: 'Dokumentasi teknis, sertifikasi/uji kelayakan, dan kesiapan produksi selesai.' },
-  { level: 9, phase: 'Komersialisasi', title: 'Sistem benar-benar teruji dan terbukti beroperasi (proven)', indicator: 'Produk/perangkat lunak telah digunakan luas dan siap komersialisasi penuh.' },
-];
+export type TrlDomainId = (typeof SUPPLEMENT_3_TRL_DOMAINS)[number]['id'];
+
+export interface TrlLevelItem {
+  level: number;
+  phase: string;
+  title: string;
+  indicator: string;
+}
+
+export const TRL_LEVELS_BY_DOMAIN: Record<TrlDomainId, TrlLevelItem[]> = {
+  agro: [
+    { level: 1, phase: 'Riset Dasar', title: 'Prinsip dasar teknologi pertanian/perikanan/peternakan diteliti', indicator: 'Asumsi dasar, hukum hayati/agronomi, dan literatur ilmiah awal dirumuskan.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep budi daya/pakan/benih/alat agro', indicator: 'Desain formulasi, perlakuan percobaan, atau konsep teknologi agro ditetapkan.' },
+    { level: 3, phase: 'Riset Dasar', title: 'Bukti konsep di laboratorium / rumah kaca / skala akuarium', indicator: 'Uji awal komponen (in vitro, plot kecil, atau uji laboratorium) menunjukkan kelayakan.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Validasi teknologi pada skala laboratorium/terkendali', indicator: 'Integrasi formulasi/varietas/teknik teruji konsisten di kondisi terkendali (lab/greenhouse).' },
+    { level: 5, phase: 'Riset Terapan', title: 'Validasi di lingkungan relevan (kebun percobaan / tambak uji)', indicator: 'Uji adaptasi terbatas pada kondisi agroekosistem mendekati lapangan nyata.' },
+    { level: 6, phase: 'Riset Terapan', title: 'Demonstrasi prototipe/teknologi skala pilot atau multilokasi', indicator: 'Pengujian skala semi-komersial / uji multilokasi dengan performa terukur.' },
+    { level: 7, phase: 'Pengembangan', title: 'Demonstrasi di lahan petani / peternak / pembudidaya nyata', indicator: 'Teknologi dioperasikan bersama pengguna akhir di lingkungan produksi sebenarnya.' },
+    { level: 8, phase: 'Pengembangan', title: 'Sistem lengkap, tersertifikasi / dilepas (varietas/izin edar)', indicator: 'Uji kelayakan teknis-ekonomis, SOP budi daya/produksi, dan izin edar/pelepasan terpenuhi.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Teknologi teruji luas & siap adopsi komersial', indicator: 'Diproduksi dan digunakan secara komersial di lapangan secara berkelanjutan.' },
+  ],
+  software: [
+    { level: 1, phase: 'Riset Dasar', title: 'Prinsip dasar algoritma, model komputasi, atau arsitektur diteliti', indicator: 'Kajian literatur, formulasi matematis/logika komputasi, dan definisi masalah selesai.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep aplikasi, arsitektur sistem & spesifikasi awal', indicator: 'Diagram arsitektur, alur data, wireframe/mockup, dan pemilihan stack teknologi tersusun.' },
+    { level: 3, phase: 'Riset Dasar', title: 'Proof of Concept (PoC) modul inti atau purwarupa algoritma', indicator: 'Kode eksperimental/prototipe awal berhasil dijalankan pada dataset/skenario sintetis.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Validasi modul terintegrasi di lingkungan pengembangan (dev/lab)', indicator: 'Unit test & integration test antar modul berjalan konsisten di server lokal/staging.' },
+    { level: 5, phase: 'Riset Terapan', title: 'Validasi aplikasi beta pada lingkungan/data mendekati operasional', indicator: 'Uji beban, keamanan dasar, dan pengujian menggunakan data nyata terbatas (UAT awal).' },
+    { level: 6, phase: 'Riset Terapan', title: 'Demonstrasi sistem end-to-end (Beta / Pilot Deployment)', indicator: 'Aplikasi ter-deploy di lingkungan cloud/staging relevan dan diuji sekelompok pengguna pilot.' },
+    { level: 7, phase: 'Pengembangan', title: 'Demonstrasi operasional langsung di lingkungan pengguna nyata', indicator: 'Sistem berjalan live bersama pengguna/mitra nyata dengan pemantauan bug & performa.' },
+    { level: 8, phase: 'Pengembangan', title: 'Rilis lengkap, teruji penuh (QA, keamanan, & dokumentasi final)', indicator: 'Pengujian black-box/white-box, dokumentasi API/pengguna, dan kesiapan rilis produksi tuntas.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Perangkat lunak beroperasi stabil di produksi (proven)', indicator: 'Digunakan aktif oleh pengguna akhir secara luas dengan pemeliharaan & rilis berkelanjutan.' },
+  ],
+  engineering: [
+    { level: 1, phase: 'Riset Dasar', title: 'Prinsip fisika/rekayasa dasar diamati & dilaporkan', indicator: 'Kajian teoritis, prinsip mekanika/elektro/proses, dan analisis kelayakan awal.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep desain rekayasa & spesifikasi teknis', indicator: 'Sketsa teknis, perhitungan desain awal, dan simulasi konseptual (CAD/CAE).' },
+    { level: 3, phase: 'Riset Dasar', title: 'Pembuktian konsep kritis secara analitik & eksperimen bench-scale', indicator: 'Komponen kritis atau subsistem teruji secara terpisah di laboratorium.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Validasi breadboard / rakitan komponen di laboratorium', indicator: 'Subsistem dirakit bersama dan diuji fungsinya di lingkungan laboratorium terkendali.' },
+    { level: 5, phase: 'Riset Terapan', title: 'Validasi prototipe rekayasa di lingkungan relevan/simulasi beban', indicator: 'Prototipe menyerupai bentuk akhir diuji pada kondisi suhu/beban/lingkungan relevan.' },
+    { level: 6, phase: 'Riset Terapan', title: 'Demonstrasi model/prototipe fungsional skala pilot', indicator: 'Prototipe skala penuh/semi-penuh mendemonstrasikan kinerja pada lingkungan relevan.' },
+    { level: 7, phase: 'Pengembangan', title: 'Demonstrasi prototipe sistem di lingkungan operasional sebenarnya', indicator: 'Alat/mesin/sistem diuji lapangan pada kondisi kerja nyata.' },
+    { level: 8, phase: 'Pengembangan', title: 'Sistem lengkap terkualifikasi (uji standar, SNI, & keselamatan)', indicator: 'Lulus uji keandalan, keselamatan kerja, manufakturabilitas, dan dokumentasi teknis.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Sistem rekayasa terbukti beroperasi komersial (proven)', indicator: 'Siap produksi massal / digunakan rutin dalam operasi industri.' },
+  ],
+  pharma: [
+    { level: 1, phase: 'Riset Dasar', title: 'Identifikasi target biologis & kajian senyawa aktif awal', indicator: 'Telaah literatur farmakologi, mekanisme kerja, dan hipotesis kandidat senyawa aktif.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep kandidat obat / sediaan farmasi', indicator: 'Seleksi kandidat senyawa (in silico/skrining awal) dan rancangan bentuk sediaan.' },
+    { level: 3, phase: 'Riset Dasar', title: 'Uji aktivitas awal (in vitro / skrining farmakologi & toksisitas awal)', indicator: 'Bukti efikasi & profil keamanan awal kandidat senyawa pada skala laboratorium.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Optimasi formulasi & uji praklinik awal (in vivo skala lab)', indicator: 'Stabilitas sediaan awal dan pembuktian aktivitas pada hewan coba terkendali.' },
+    { level: 5, phase: 'Riset Terapan', title: 'Uji praklinik lanjutan (toksisitas, farmakokinetik, standar GLP)', indicator: 'Data keamanan praklinik & standarisasi bahan baku sesuai kaidah CPOB/GLP.' },
+    { level: 6, phase: 'Riset Terapan', title: 'Produksi skala pilot & uji klinik fase I (keamanan pada manusia)', indicator: 'Batch skala pilot tervalidasi dan uji keamanan awal sesuai regulasi.' },
+    { level: 7, phase: 'Pengembangan', title: 'Uji klinik fase II (efikasi & dosis optimal pada pasien)', indicator: 'Pembuktian efektivitas klinis dan rentang dosis aman pada populasi target.' },
+    { level: 8, phase: 'Pengembangan', title: 'Uji klinik fase III & registrasi izin edar (BPOM)', indicator: 'Data klinis skala luas, validasi proses produksi komersial, dan pengajuan izin edar.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Produk farmasi beredar & pemantauan pascapemasaran (Fase IV)', indicator: 'Memiliki izin edar resmi, diproduksi CPOB, dan dipantau farmakovigilans.' },
+  ],
+  meddev: [
+    { level: 1, phase: 'Riset Dasar', title: 'Prinsip dasar teknologi alat kesehatan (alkes) dirumuskan', indicator: 'Identifikasi kebutuhan klinis dan prinsip fisika/biomedis yang mendasari alat.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Formulasi konsep desain alkes & klasifikasi risiko', indicator: 'Desain konseptual, spesifikasi klinis awal, dan identifikasi kelas risiko alkes.' },
+    { level: 3, phase: 'Riset Dasar', title: 'Proof of Concept sensor/komponen biomedis di laboratorium', indicator: 'Uji fungsi komponen utama dengan phantom atau sampel simulasi.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Validasi prototipe alkes di laboratorium (uji akurasi & keamanan listrik)', indicator: 'Integrasi perangkat keras/lunak alkes teruji presisi di lingkungan laboratorium.' },
+    { level: 5, phase: 'Riset Terapan', title: 'Validasi biokompatibilitas / uji praklinik & simulasi klinis relevan', indicator: 'Uji standar keselamatan (IEC/ISO 13485) dan uji kinerja pada model relevan.' },
+    { level: 6, phase: 'Riset Terapan', title: 'Demonstrasi prototipe pra-produksi di fasilitas uji klinis terbatas', indicator: 'Evaluasi klinis terbatas oleh tenaga medis dengan unit prototipe standar.' },
+    { level: 7, phase: 'Pengembangan', title: 'Uji klinis alkes pada lingkungan rumah sakit/klinik nyata', indicator: 'Pengujian keamanan & efektivitas langsung pada pasien sesuai protokol etik.' },
+    { level: 8, phase: 'Pengembangan', title: 'Sertifikasi CPAKB, uji kalibrasi & izin edar Kemenkes', indicator: 'Lulus uji mutu, kalibrasi resmi, dan memenuhi syarat registrasi izin edar alkes.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Alat kesehatan diproduksi & digunakan luas di layanan kesehatan', indicator: 'Terdaftar resmi, beredar komersial, dengan layanan purna jual & vigilancia.' },
+  ],
+  vaccine: [
+    { level: 1, phase: 'Riset Dasar', title: 'Identifikasi antigen/patogen target & prinsip imunologi dasar', indicator: 'Karakterisasi genom/protein target dan mekanisme respon imun yang diharapkan.' },
+    { level: 2, phase: 'Riset Dasar', title: 'Desain kandidat vaksin / produk hayati & pemilihan platform', indicator: 'Konsep konstruk antigen, adjuvan, dan sistem ekspresi ditetapkan.' },
+    { level: 3, phase: 'Riset Dasar', title: 'Ekspresi & uji imunogenisitas awal skala laboratorium', indicator: 'Kandidat vaksin/produk hayati berhasil diproduksi lab dan diuji in vitro/awal.' },
+    { level: 4, phase: 'Riset Terapan', title: 'Uji praklinik imunogenisitas & proteksi pada hewan model', indicator: 'Respon antibodi/seluler dan uji tantang awal menunjukkan efikasi kandidat.' },
+    { level: 5, phase: 'Riset Terapan', title: 'Uji toksisitas praklinik GLP & pengembangan proses hulu-hilir', indicator: 'Konsistensi produksi skala lab-pilot dan profil keamanan praklinik terverifikasi.' },
+    { level: 6, phase: 'Riset Terapan', title: 'Produksi batch GMP & uji klinik fase I (keamanan & imunogenisitas)', indicator: 'Batch klinis memenuhi standar CPOB/GMP dan aman pada relawan sehat.' },
+    { level: 7, phase: 'Pengembangan', title: 'Uji klinik fase II (dosis, jadwal imunisasi & respon imun)', indicator: 'Penentuan formulasi & dosis optimal pada kelompok uji lebih luas.' },
+    { level: 8, phase: 'Pengembangan', title: 'Uji klinik fase III (efikasi protektif) & registrasi izin edar', indicator: 'Pembuktian efikasi skala besar dan pelulusan lot (lot release) otoritas regulasi.' },
+    { level: 9, phase: 'Komersialisasi', title: 'Vaksin/produk hayati beredar resmi & surveilans pascapemasaran', indicator: 'Izin edar aktif, distribusi rantai dingin terjamin, dan pemantauan KIPI berjalan.' },
+  ],
+};
+
+export const TRL_LEVELS = TRL_LEVELS_BY_DOMAIN.agro;
 
 export type ReferenceType = 'journal' | 'book' | 'proceeding' | 'thesis' | 'website';
 
@@ -963,8 +1086,9 @@ export function formatAuthorListCSE(rawAuthors: string): string {
     .map((a) => a.trim())
     .filter(Boolean);
   if (parts.length === 0) return 'Anonim';
-  if (parts.length > 10) {
-    return `${parts[0]}, et al.`;
+  // PPTA IPB 2026 Bab VII §7.2.1.1 & official .dotx templates: >5 authors -> first 5 + ", et al."
+  if (parts.length > 5) {
+    return `${parts.slice(0, 5).join(', ')}, et al.`;
   }
   return parts.join(', ');
 }
@@ -1008,37 +1132,53 @@ export function formatBibliographyCSE(
     ref.type === 'book' && autoAbbreviatePublisher
       ? abbreviatePublisherSupplement9(rawSource)
       : rawSource;
+  const pagesEnDash = ref.pages ? ref.pages.trim().replace(/(\d)\s*-\s*(\d)/g, '$1–$2') : '';
   const segments: { text: string; italic?: boolean }[] = [];
 
-  segments.push({ text: `${cleanAuthors}. ${year}. ` });
+  // Italicize "et al." inside author list per PPTA 2026
+  const etAlIdx = cleanAuthors.toLowerCase().indexOf('et al.');
+  if (etAlIdx >= 0) {
+    segments.push({ text: cleanAuthors.slice(0, etAlIdx) });
+    segments.push({ text: 'et al.', italic: true });
+    segments.push({ text: ` ${year}. ` });
+  } else {
+    segments.push({ text: `${cleanAuthors}. ${year}. ` });
+  }
 
   if (ref.type === 'journal') {
     segments.push({ text: `${title}. ` });
     segments.push({ text: source, italic: true });
-    let loc = '';
+    let loc = '.';
     if (ref.volume) {
       loc += ` ${ref.volume}`;
       if (ref.issue) loc += `(${ref.issue})`;
     }
-    if (ref.pages) loc += `:${ref.pages}`;
+    if (pagesEnDash) loc += `:${pagesEnDash}`;
     loc += '.';
-    if (ref.doiOrUrl) loc += ` doi:${ref.doiOrUrl.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')}.`;
+    if (ref.doiOrUrl) {
+      loc += ` doi:${ref.doiOrUrl.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '')}.`;
+    }
     segments.push({ text: loc });
   } else if (ref.type === 'book') {
+    // PPTA 2026: book title italic, NO place of publication!
     segments.push({ text: title, italic: true });
-    const cityPart = ref.city ? `${ref.city.trim()}: ` : '';
-    segments.push({ text: `. ${cityPart}${source}.` });
+    segments.push({ text: `. ${source}.` });
   } else if (ref.type === 'proceeding') {
     segments.push({ text: `${title}. ${lang === 'id' ? 'Di dalam' : 'In'}: ` });
     segments.push({ text: source, italic: true });
     const cityPart = ref.city ? `; ${ref.city.trim()}` : '';
-    const pagesPart = ref.pages ? `. ${lang === 'id' ? 'hlm' : 'pp'} ${ref.pages}` : '';
-    segments.push({ text: `${cityPart}${pagesPart}.` });
+    const pagesPart = pagesEnDash ? `. ${lang === 'id' ? 'hlm' : 'p'} ${pagesEnDash}` : '';
+    const accessPart =
+      ref.doiOrUrl && ref.accessedDate
+        ? `; [${lang === 'id' ? 'diakses' : 'accessed on'} ${ref.accessedDate}]. ${ref.doiOrUrl}`
+        : '';
+    segments.push({ text: `${cityPart}${pagesPart}${accessPart}.` });
   } else if (ref.type === 'thesis') {
+    // PPTA 2026: theses KEEP place of publication ("Bogor: Institut Pertanian Bogor.")
     segments.push({
       text: `${title} [${lang === 'id' ? 'skripsi/tesis' : 'thesis'}]. `,
     });
-    const cityPart = ref.city ? `${ref.city.trim()}: ` : 'Bogor (ID): ';
+    const cityPart = ref.city ? `${ref.city.trim().replace(/\s*\(ID\)\s*$/i, '')}: ` : 'Bogor: ';
     segments.push({
       text: `${cityPart}${source || (lang === 'id' ? 'Institut Pertanian Bogor' : 'IPB University')}.`,
     });
@@ -1046,14 +1186,12 @@ export function formatBibliographyCSE(
     segments.push({ text: `${title} [Internet]. ` });
     if (ref.accessedDate) {
       segments.push({
-        text: `[${lang === 'id' ? 'diakses' : 'accessed'} ${ref.accessedDate}]. `,
+        text: `[${lang === 'id' ? 'diakses' : 'accessed on'} ${ref.accessedDate}]. `,
       });
     }
     if (source) segments.push({ text: `${source}. ` });
     if (ref.doiOrUrl) {
-      segments.push({
-        text: `${lang === 'id' ? 'Tersedia pada' : 'Available from'}: ${ref.doiOrUrl}.`,
-      });
+      segments.push({ text: `${ref.doiOrUrl}.` });
     }
   }
 

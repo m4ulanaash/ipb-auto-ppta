@@ -1,16 +1,43 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --p-bg: #f7faff;
+    --p-surface: #ebf0f7;
+    --p-card: #ffffff;
+    --p-ink: #1b1e23;
+    --p-muted: #4c5056;
+    --p-accent: #0b2545;
+    --p-accent-hover: #133866;
+    --p-teal: #0f766e;
+    --p-teal-hover: #0b5d56;
+    --p-line: rgba(27, 30, 35, 0.11);
+    --p-tint: #d5dbe5;
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #F7F8FA;
-    color: #0F172A;
+    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--p-bg);
+    color: var(--p-ink);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid rgba(11, 37, 69, 0.38);
+    outline-offset: 2px;
   }
 }
 
@@ -18,11 +45,98 @@
   font-family: 'Times New Roman', 'Newsreader', Georgia, serif;
 }
 
-/* Studio preview desk with subtle editorial dot grid */
+/* Clean folio desk surface (high contrast for white A4 document sheets) */
 .studio-canvas {
-  background-color: #EEF1F6;
-  background-image: radial-gradient(rgba(15, 43, 91, 0.11) 1px, transparent 1px);
-  background-size: 16px 16px;
+  background-color: var(--p-surface);
+}
+
+/* Tactile physical document sheet (used ONLY for real manuscript / table / cover previews) */
+.folio-sheet {
+  background-color: #ffffff;
+  border: 1px solid rgba(11, 37, 69, 0.09);
+  box-shadow:
+    0 1px 2px rgba(11, 37, 69, 0.06),
+    0 16px 36px -14px rgba(11, 37, 69, 0.16);
+}
+
+/* Taste Skill 2.6 tactile primary button */
+.ts-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: transparent;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms ease;
+}
+
+.ts-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--ts-btn-bg, #0b2545);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 2px 6px rgba(11, 37, 69, 0.18);
+  transition: background-color 150ms ease, box-shadow 180ms ease;
+}
+
+.ts-button:hover:not(:disabled)::before {
+  background: var(--ts-btn-hover, #133866);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.24),
+    0 6px 14px -4px rgba(11, 37, 69, 0.26);
+}
+
+.ts-button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+.ts-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ts-button-teal {
+  --ts-btn-bg: #0f766e;
+  --ts-btn-hover: #0b5d56;
+}
+
+/* Subtle, native-feeling scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.48);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Realistic A4 Page Preview */
@@ -38,20 +152,188 @@
   color: #111827;
 }
 
-/* Smooth view transitions */
+/* Isolated styles for side-by-side docx-preview print comparison */
+.docx-compare-pane .docx-before-wrapper,
+.docx-compare-pane .docx-after-wrapper {
+  background: transparent !important;
+  padding: 8px 0 16px 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.docx-compare-pane section.docx-before,
+.docx-compare-pane section.docx-after {
+  background: #ffffff !important;
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.09),
+    0 0 0 1px rgba(15, 23, 42, 0.07) !important;
+  margin-bottom: 18px !important;
+  color: #000000;
+}
+
+.docx-compare-pane.show-margin-guides.is-before section.docx-before > article {
+  outline: 1px dashed rgba(225, 29, 72, 0.45);
+  outline-offset: 0px;
+}
+
+.docx-compare-pane.show-margin-guides.is-after section.docx-after > article {
+  outline: 1px dashed rgba(15, 118, 110, 0.55);
+  outline-offset: 0px;
+}
+
+/* Smooth view transitions (opacity-only so position:fixed children stay viewport-anchored) */
 @keyframes viewFadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .animate-view-in {
-  animation: viewFadeIn 0.22s ease-out both;
+  animation: viewFadeIn 0.18s ease-out;
+}
+
+/* Interactive PPTA issue highlights directly on rendered .docx pages */
+.docx-compare-pane p.ppta-hl-fail {
+  background-color: rgba(254, 205, 211, 0.58) !important;
+  box-shadow: inset 4px 0 0 #E11D48 !important;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.15s ease, outline-color 0.15s ease;
+}
+
+.docx-compare-pane p.ppta-hl-warning {
+  background-color: rgba(254, 240, 138, 0.62) !important;
+  box-shadow: inset 4px 0 0 #D97706 !important;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.15s ease, outline-color 0.15s ease;
+}
+
+.docx-compare-pane p.ppta-hl-fail span,
+.docx-compare-pane p.ppta-hl-warning span,
+.docx-compare-pane.show-diff-highlights p.ppta-diff-before span,
+.docx-compare-pane.show-diff-highlights p.ppta-diff-after span,
+.docx-compare-pane.show-diff-highlights p.ppta-diff-before a,
+.docx-compare-pane.show-diff-highlights p.ppta-diff-after a {
+  background-color: transparent !important;
+}
+
+.docx-compare-pane p.ppta-hl-active {
+  background-color: rgba(253, 164, 175, 0.62) !important;
+  outline: 3px solid #0B2545 !important;
+  outline-offset: 2px;
+}
+
+.docx-compare-pane section.ppta-sec-active {
+  outline: 3px solid #E11D48 !important;
+  outline-offset: -3px;
+}
+
+.docx-compare-pane mark.ppta-hl-term-fail {
+  background-color: #FDA4AF !important;
+  color: #881337 !important;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.docx-compare-pane mark.ppta-hl-term-warning {
+  background-color: #FDE047 !important;
+  color: #713F12 !important;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.docx-compare-pane mark.ppta-hl-term-add {
+  background-color: #6EE7B7 !important;
+  color: #064E3B !important;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/* Before / After diff highlights inside side-by-side print preview */
+.docx-compare-pane.show-diff-highlights p.ppta-diff-before {
+  background-color: rgba(254, 205, 211, 0.56) !important;
+  box-shadow: inset 4px 0 0 #E11D48 !important;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.docx-compare-pane.show-diff-highlights p.ppta-diff-after {
+  background-color: rgba(167, 243, 208, 0.54) !important;
+  box-shadow: inset 4px 0 0 #059669 !important;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.docx-compare-pane:not(.show-diff-highlights) mark.ppta-hl-term-fail,
+.docx-compare-pane:not(.show-diff-highlights) mark.ppta-hl-term-add {
+  background-color: transparent !important;
+  color: inherit !important;
+  padding: 0 !important;
+}
+
+.docx-compare-pane.show-diff-highlights p.ppta-diff-before.ppta-hl-active {
+  background-color: rgba(253, 164, 175, 0.65) !important;
+  outline: 3px solid #0B2545 !important;
+  outline-offset: 2px;
+}
+
+.docx-compare-pane.show-diff-highlights p.ppta-diff-after.ppta-hl-active {
+  background-color: rgba(110, 231, 183, 0.65) !important;
+  outline: 3px solid #0B2545 !important;
+  outline-offset: 2px;
+}
+
+/* Inline-span highlight mode for paragraphs with negative text-indent (hanging indent)
+   so protruding first words (e.g. "RAFINDA" in cover or numbered TOC lines) are never cut off! */
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-fail,
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-warning,
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-before,
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-after {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-fail span,
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-fail a {
+  background-color: #FECDD3 !important;
+  border-bottom: 2px solid #E11D48;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-warning span,
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-warning a {
+  background-color: #FEF08A !important;
+  border-bottom: 2px solid #D97706;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-before span,
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-before a {
+  background-color: #FECDD3 !important;
+  border-bottom: 2px solid #E11D48;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-after span,
+.docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-after a {
+  background-color: #A7F3D0 !important;
+  border-bottom: 2px solid #059669;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-active span,
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-active a {
+  border-bottom: 3px solid #0B2545 !important;
 }
 
 /* Hide scrollbars cleanly for horizontal tab strips */

@@ -26,6 +26,7 @@ import {
   PPTA_TEMPLATES,
   SpacingMode,
 } from '../engine/pptaRules';
+import { DiffReviewPanel } from './DiffReviewPanel';
 import { ScoreRing } from './ScoreRing';
 
 const SAMPLE_RAW_MARKDOWN = `# BAB I PENDAHULUAN
@@ -76,10 +77,15 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
   const [normalizeChapterHeadings, setNormalizeChapterHeadings] = useState(true);
   const [fixCaptions, setFixCaptions] = useState(true);
   const [cleanDoubleSpaces, setCleanDoubleSpaces] = useState(true);
+  const [formatOpenTables, setFormatOpenTables] = useState(true);
+  const [fixBibliographySup9, setFixBibliographySup9] = useState(true);
+  const [sortKeywords, setSortKeywords] = useState(true);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [rawText, setRawText] = useState<string>(SAMPLE_RAW_MARKDOWN);
   const [textFileName, setTextFileName] = useState<string>('draft-skripsi-ipb-2026');
+  const [lastOriginalBuffer, setLastOriginalBuffer] = useState<ArrayBuffer | null>(null);
+  const [lastOriginalRawText, setLastOriginalRawText] = useState<string | undefined>(undefined);
 
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState<FormatResult | null>(null);
@@ -100,6 +106,9 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
       normalizeChapterHeadings,
       fixCaptions,
       cleanDoubleSpaces,
+      formatOpenTables,
+      fixBibliographySup9,
+      sortKeywords,
     };
 
     try {
@@ -108,15 +117,21 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
           const nameLower = selectedFile.name.toLowerCase();
           if (nameLower.endsWith('.docx')) {
             const ab = await selectedFile.arrayBuffer();
+            setLastOriginalBuffer(ab);
+            setLastOriginalRawText(undefined);
             onSharedDocxChange?.({ buffer: ab, fileName: selectedFile.name });
             setResult(await formatDocxToPpta(ab, { ...commonOpts, fileName: selectedFile.name }));
           } else if (nameLower.endsWith('.md') || nameLower.endsWith('.txt')) {
             const content = await selectedFile.text();
+            setLastOriginalBuffer(null);
+            setLastOriginalRawText(content);
             setResult(await formatPlainTextToPpta(content, { ...commonOpts, fileName: selectedFile.name }));
           } else {
             throw new Error('Format file tidak didukung. Gunakan .docx, .md, atau .txt.');
           }
         } else if (sharedDocx) {
+          setLastOriginalBuffer(sharedDocx.buffer);
+          setLastOriginalRawText(undefined);
           setResult(
             await formatDocxToPpta(sharedDocx.buffer, {
               ...commonOpts,
@@ -130,6 +145,8 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
         if (!rawText.trim()) {
           throw new Error('Masukkan teks atau Markdown draft terlebih dahulu.');
         }
+        setLastOriginalBuffer(null);
+        setLastOriginalRawText(rawText);
         setResult(
           await formatPlainTextToPpta(rawText, {
             ...commonOpts,
@@ -171,9 +188,24 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
     },
     {
       label: 'Caption Tabel & Gambar (Suplemen 5–6)',
-      desc: 'Hapus titik setelah nomor & titik di akhir judul tabel',
+      desc: 'Hapus titik nomor/akhir tabel & jarak 2 spasi ke teks utama',
       checked: fixCaptions,
       onChange: setFixCaptions,
+    },
+    {
+      label: 'Tabel Terbuka 3-Garis (Suplemen 5)',
+      desc: 'Hapus garis vertikal, header berulang lintas halaman, padding 3 pt',
+      checked: formatOpenTables,
+      onChange: setFormatOpenTables,
+    },
+    {
+      label: 'Daftar Pustaka & Kata Kunci (Sup. 8–9)',
+      desc: 'Auto-italic et al., singkat penerbit resmi & urutkan Kata kunci A–Z',
+      checked: fixBibliographySup9 && sortKeywords,
+      onChange: (v: boolean) => {
+        setFixBibliographySup9(v);
+        setSortKeywords(v);
+      },
     },
     {
       label: 'Bersihkan Spasi Ganda',
@@ -417,57 +449,72 @@ export const AutoFormatterView: React.FC<AutoFormatterViewProps> = ({
         </div>
       </div>
 
-      {/* Result Panel */}
+      {/* Result Panel + Detailed Diff Review */}
       {result && (
-        <div className="rounded-2xl border border-teal-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap items-center gap-5">
-              {result.beforeReport && (
-                <div className="flex items-center gap-3.5">
-                  <ScoreRing score={result.beforeReport.overallScore} size={90} strokeWidth={7} label="Sebelum" />
-                  <ArrowRight className="h-5 w-5 text-slate-400" />
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-teal-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+              <div className="flex flex-wrap items-center gap-5">
+                {result.beforeReport && (
+                  <div className="flex items-center gap-3.5">
+                    <ScoreRing score={result.beforeReport.overallScore} size={90} strokeWidth={7} label="Sebelum" />
+                    <ArrowRight className="h-5 w-5 text-slate-400" />
+                  </div>
+                )}
+                <ScoreRing score={result.afterReport.overallScore} size={106} strokeWidth={8} label="Sesudah" />
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-teal-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Dokumen Siap Diunduh
+                  </div>
+                  <h3 className="mt-1 text-[16px] font-bold text-slate-900">{result.outputFileName}</h3>
+                  <p className="mt-0.5 text-[12px] text-slate-500">
+                    A4 • {PPTA_SPECS.margins[marginMode].mirror ? 'Mirror Bolak-Balik' : '1 Muka'} • Times New Roman 12/14pt • Spasi {PPTA_SPECS.spacing[spacingMode].multiplier}
+                  </p>
                 </div>
-              )}
-              <ScoreRing score={result.afterReport.overallScore} size={106} strokeWidth={8} label="Sesudah" />
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-teal-700">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Dokumen Siap Diunduh
-                </div>
-                <h3 className="mt-1 text-[16px] font-bold text-slate-900">{result.outputFileName}</h3>
-                <p className="mt-0.5 text-[12px] text-slate-500">
-                  A4 • {PPTA_SPECS.margins[marginMode].mirror ? 'Mirror Bolak-Balik' : '1 Muka'} • Times New Roman 12/14pt • Spasi {PPTA_SPECS.spacing[spacingMode].multiplier}
-                </p>
               </div>
+
+              <button
+                type="button"
+                onClick={() => saveAs(result.blob, result.outputFileName)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-3 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#0B5D56]"
+              >
+                <Download className="h-4 w-4" />
+                Download .docx Hasil Format
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => saveAs(result.blob, result.outputFileName)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-3 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#0B5D56]"
-            >
-              <Download className="h-4 w-4" />
-              Download .docx Hasil Format
-            </button>
+            <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-5 sm:grid-cols-5 lg:grid-cols-10">
+              {[
+                ['Section A4', result.changes.sectionsFixed],
+                ['Run → TNR', result.changes.fontsStandardized],
+                ['Paragraf', result.changes.paragraphsFormatted],
+                ['Judul Bab', result.changes.chaptersNormalized],
+                ['Sitasi CSE', result.changes.citationsFixed],
+                ['et al. Italic', result.changes.etAlItalicized],
+                ['Angka & SI', result.changes.supplement4Fixed],
+                ['EYD V', result.changes.eydFixed],
+                ['Tabel Terbuka', result.changes.tablesFormattedOpen],
+                ['Sup. 9 / Kw', result.changes.publishersAbbreviated + result.changes.keywordsSorted],
+              ].map(([label, val]) => (
+                <div key={String(label)} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <div className="text-[11px] font-medium text-slate-500">{label}</div>
+                  <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{val}</div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-5 sm:grid-cols-4 lg:grid-cols-8">
-            {[
-              ['Section A4', result.changes.sectionsFixed],
-              ['Run → TNR', result.changes.fontsStandardized],
-              ['Paragraf', result.changes.paragraphsFormatted],
-              ['Judul Bab', result.changes.chaptersNormalized],
-              ['Sitasi CSE', result.changes.citationsFixed],
-              ['Angka & SI', result.changes.supplement4Fixed],
-              ['EYD V', result.changes.eydFixed],
-              ['Caption', result.changes.captionsFixed],
-            ].map(([label, val]) => (
-              <div key={String(label)} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                <div className="text-[11px] font-medium text-slate-500">{label}</div>
-                <div className="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{val}</div>
-              </div>
-            ))}
-          </div>
+          <DiffReviewPanel
+            result={result}
+            originalFileName={
+              inputMode === 'file'
+                ? selectedFile?.name || sharedDocx?.fileName
+                : `${textFileName || 'naskah-ppta-2026'}.md`
+            }
+            originalBuffer={lastOriginalBuffer}
+            originalRawText={lastOriginalRawText}
+          />
         </div>
       )}
     </div>

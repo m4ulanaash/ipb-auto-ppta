@@ -1,16 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { saveAs } from 'file-saver';
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Download,
   FileCheck2,
   FileWarning,
   Loader2,
   SlidersHorizontal,
-  Sparkles,
   Upload,
   Wand2,
 } from 'lucide-react';
@@ -31,6 +28,7 @@ import {
   PPTA_TEMPLATES,
   SpacingMode,
 } from '../engine/pptaRules';
+import { DiffReviewPanel } from './DiffReviewPanel';
 import { ScoreRing } from './ScoreRing';
 
 interface AutoCheckerViewProps {
@@ -45,6 +43,7 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
   onGoToFormatter,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const diffSectionRef = useRef<HTMLDivElement>(null);
   const [language, setLanguage] = useState<DocumentLanguage>('id');
   const [templateId, setTemplateId] = useState<DocumentTemplateId>('skripsi_saintek');
   const [spacingMode, setSpacingMode] = useState<SpacingMode>('final_1.0');
@@ -53,6 +52,11 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
 
   const [currentBuffer, setCurrentBuffer] = useState<ArrayBuffer | null>(null);
   const [currentFileName, setCurrentFileName] = useState<string>('');
+  const [originalSnapshot, setOriginalSnapshot] = useState<{
+    buffer: ArrayBuffer;
+    fileName: string;
+    report: ComplianceReport;
+  } | null>(null);
   const [report, setReport] = useState<ComplianceReport | null>(null);
   const [fixResult, setFixResult] = useState<FormatResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,6 +84,7 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
     setLoading(true);
     setError(null);
     setFixResult(null);
+    setOriginalSnapshot(null);
     try {
       const res = await checkDocxCompliance(buffer, {
         fileName,
@@ -168,9 +173,14 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
   };
 
   const handleOneClickAutoFix = async () => {
-    if (!currentBuffer) return;
+    if (!currentBuffer || !report) return;
     setFixing(true);
     setError(null);
+    const snapshotBeforeFix = originalSnapshot ?? {
+      buffer: currentBuffer,
+      fileName: currentFileName,
+      report,
+    };
     try {
       const res = await formatDocxToPpta(currentBuffer, {
         fileName: currentFileName,
@@ -185,17 +195,34 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
         fixCaptions: true,
         cleanDoubleSpaces: true,
       });
+      setOriginalSnapshot(snapshotBeforeFix);
       setFixResult(res);
       setReport(res.afterReport);
       const nextBuf = await res.blob.arrayBuffer();
       setCurrentBuffer(nextBuf);
       setCurrentFileName(res.outputFileName);
       onSharedDocxChange?.({ buffer: nextBuf, fileName: res.outputFileName });
+      setTimeout(() => {
+        diffSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbaiki file secara otomatis.');
     } finally {
       setFixing(false);
     }
+  };
+
+  const handleRestoreOriginal = () => {
+    if (!originalSnapshot) return;
+    setCurrentBuffer(originalSnapshot.buffer);
+    setCurrentFileName(originalSnapshot.fileName);
+    setReport(originalSnapshot.report);
+    setFixResult(null);
+    onSharedDocxChange?.({
+      buffer: originalSnapshot.buffer,
+      fileName: originalSnapshot.fileName,
+    });
+    setOriginalSnapshot(null);
   };
 
   const filteredChecks =
@@ -382,43 +409,15 @@ export const AutoCheckerView: React.FC<AutoCheckerViewProps> = ({
         </div>
       </div>
 
-      {/* Auto-Fix Success Strip */}
+      {/* Auto-Fix Diff Review Panel (Before vs After Comparison) */}
       {fixResult && (
-        <div className="flex flex-col gap-4 rounded-2xl border border-teal-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-[15px] font-bold text-slate-900">
-                  Auto-Fix Selesai — Skor Naik{' '}
-                  <span className="text-slate-400 line-through">
-                    {fixResult.beforeReport?.overallScore ?? 0}%
-                  </span>{' '}
-                  <ArrowRight className="inline h-3.5 w-3.5 text-teal-600" />{' '}
-                  <span className="text-teal-700">{fixResult.afterReport.overallScore}%</span>
-                </h3>
-              </div>
-              <p className="mt-1 text-[12px] text-slate-600">
-                {fixResult.changes.sectionsFixed} section A4 &amp; mirror •{' '}
-                {fixResult.changes.fontsStandardized} font → TNR •{' '}
-                {fixResult.changes.chaptersNormalized} judul bab •{' '}
-                {fixResult.changes.citationsFixed} sitasi CSE •{' '}
-                {fixResult.changes.supplement4Fixed} satuan SI •{' '}
-                {fixResult.changes.eydFixed} kata baku EYD V •{' '}
-                {fixResult.changes.captionsFixed} caption
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => saveAs(fixResult.blob, fixResult.outputFileName)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#0B5D56]"
-          >
-            <Download className="h-4 w-4" />
-            Download .docx Hasil Fix
-          </button>
+        <div ref={diffSectionRef} className="scroll-mt-20">
+          <DiffReviewPanel
+            result={fixResult}
+            originalFileName={originalSnapshot?.fileName}
+            originalBuffer={originalSnapshot?.buffer}
+            onRestoreOriginal={originalSnapshot ? handleRestoreOriginal : undefined}
+          />
         </div>
       )}
 

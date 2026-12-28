@@ -31,8 +31,16 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({
     textColor = 'text-amber-700';
   }
 
+  const isCompact = size <= 84;
+  const scoreFontPx = isCompact
+    ? Math.max(13, Math.round(size * 0.22))
+    : Math.max(18, Math.round(size * 0.22));
+
   return (
-    <div className="relative inline-flex flex-col items-center justify-center">
+    <div
+      className="relative inline-flex shrink-0 flex-col items-center justify-center"
+      style={{ width: size, height: size }}
+    >
       <svg width={size} height={size} className="-rotate-90">
         <circle
           cx={size / 2}
@@ -55,13 +63,18 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({
           className="transition-all duration-700 ease-out"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-[28px] font-extrabold tabular-nums tracking-tight ${textColor}`}>
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-1 text-center">
+        <span
+          className={`font-extrabold leading-none tabular-nums tracking-tight ${textColor}`}
+          style={{ fontSize: `${scoreFontPx}px` }}
+        >
           {clamped}%
         </span>
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-          {label}
-        </span>
+        {!isCompact && label && (
+          <span className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+            {label}
+          </span>
+        )}
       </div>
     </div>
   );

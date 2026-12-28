@@ -1,30 +1,21 @@
 import JSZip from 'jszip';
 import {
   AlignmentType,
-  BorderStyle,
   Document,
-  Footer,
-  Header,
-  HeadingLevel,
-  ImageRun,
-  NumberFormat,
   Packer,
-  PageNumber,
   Paragraph,
-  SectionType,
-  Table,
-  TableCell,
-  TableOfContents,
-  TableRow,
   TextRun,
-  VerticalAlign,
-  WidthType,
 } from 'docx';
+import type { PptaTableSpec } from './abstractAndTableGen';
 import {
-  PptaTableSpec,
-  buildPptaTableDocxNodes,
-  normalizeTableCaptionPpta,
-} from './abstractAndTableGen';
+  BlockBuildContext,
+  DocBlock,
+  assembleBlocksForTemplate,
+  buildChapterBlock,
+  composeBlocksIntoSections,
+  stripAcademicTitlesUpper,
+  toAbstractTitleCase,
+} from './pptaBlocks';
 import {
   DocumentLanguage,
   DocumentTemplateId,
@@ -36,7 +27,6 @@ import {
   ReferenceEntry,
   SpacingMode,
   cmToTwips,
-  formatBibliographyCSE,
   ptToHalfPoints,
   sortKeywordsAlphabetically,
 } from './pptaRules';
@@ -92,6 +82,8 @@ export interface PptaTemplateData {
   supervisor1Nip: string;
   supervisor2Name: string;
   supervisor2Nip: string;
+  supervisor3Name?: string;
+  supervisor3Nip?: string;
   headOfProdiName: string;
   headOfProdiNip: string;
   showSecondOfficial?: boolean;
@@ -102,6 +94,8 @@ export interface PptaTemplateData {
   spacingMode: SpacingMode;
   marginMode: MarginMode;
   includeTinjauanPustaka: boolean;
+  includeHighlights?: boolean;
+  includeGraphicalAbstract?: boolean;
   // 2026 Sorotan / Highlights (3-5 points, <=100 chars each)
   highlightsId: string[];
   highlightsEn: string[];
@@ -205,7 +199,7 @@ export function getDefaultChaptersForTemplate(
           { id: 'd2', number: '1.2', title: isEn ? 'Problem Statement' : 'Rumusan Masalah', body: isEn ? 'Core spatial, aesthetic, or functional design issues.' : 'Permasalahan spasial, fungsional, dan estetika yang dijawab melalui desain.' },
           { id: 'd3', number: '1.3', title: isEn ? 'Objectives and Targets' : 'Tujuan dan Sasaran', body: isEn ? 'Target design deliverables and spatial standards.' : 'Tujuan perancangan dan sasaran kinerja ruang/produk.' },
           { id: 'd4', number: '1.4', title: isEn ? 'Benefits' : 'Manfaat', body: isEn ? 'Practical and environmental benefits of the design.' : 'Manfaat fungsional, ekologis, dan sosial dari hasil desain.' },
-          { id: 'd5', number: '1.5', title: isEn ? 'Scope and Limitations' : 'Batasan Masalah', body: isEn ? 'Site boundaries and design graphic standards (PUPR 2021 — Supplement 2).' : 'Batasan wilayah perencanaan dan acuan standar kelengkapan gambar (Suplemen 2 PUPR 2021).' },
+          { id: 'd5', number: '1.5', title: isEn ? 'Scope and Limitations' : 'Batasan Masalah', body: isEn ? 'Site boundaries and design graphic standards (PUPR 2021, Supplement 2).' : 'Batasan wilayah perencanaan dan acuan standar kelengkapan gambar (PUPR 2021, Suplemen 2).' },
           { id: 'd6', number: '1.6', title: isEn ? 'Design Development Method' : 'Metode Pengembangan Desain', body: isEn ? 'Inventory, site analysis, synthesis, concept development, and detailed engineering drawings.' : 'Tahapan inventarisasi, analisis tapak, sintesis, konsep, hingga penyusunan gambar kerja.' },
           { id: 'd7', number: '1.7', title: isEn ? 'Description and Claim of Design Superiority' : 'Uraian dan Klaim Keunggulan Desain', body: isEn ? 'Explain key design concepts and distinguishing strengths.' : 'Uraian konsep desain utama dan klaim keunggulan rancangan.' },
           { id: 'd8', number: '1.8', title: isEn ? 'Conceptual Specifications and Indicators' : 'Spesifikasi Konseptual/Indikator', body: isEn ? 'Technical drawing specs, zoning ratios, and measurable criteria.' : 'Spesifikasi teknis ruang, proporsi zonasi, serta indikator keberhasilan desain.' },
@@ -664,6 +658,8 @@ export function getDefaultTemplateData(): PptaTemplateData {
     supervisor1Nip: '19780512 200501 1 002',
     supervisor2Name: 'Dr. Siti Rahmawati, S.Kom., M.Sc.',
     supervisor2Nip: '19840918 201012 2 001',
+    supervisor3Name: '',
+    supervisor3Nip: '',
     headOfProdiName: 'Dr. Dedi Pratama, M.Kom.',
     headOfProdiNip: '19800415 200801 1 004',
     showSecondOfficial: true,
@@ -673,6 +669,8 @@ export function getDefaultTemplateData(): PptaTemplateData {
     spacingMode: 'final_1.0',
     marginMode: 'mirror_4333',
     includeTinjauanPustaka: false,
+    includeHighlights: true,
+    includeGraphicalAbstract: true,
     highlightsId: [
       'Mengembangkan sistem validasi dan pemformatan otomatis dokumen OOXML berbasis PPTA IPB 2026.',
       'Mendeteksi 16 parameter kepatuhan termasuk margin bolak-balik, sitasi CSE, dan satuan SI.',
@@ -750,63 +748,6 @@ export function getDefaultTemplateData(): PptaTemplateData {
   };
 }
 
-const FONT = PPTA_SPECS.font.primary;
-const NO_BORDERS = {
-  top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-  bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-  left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-  right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-  insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-  insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-};
-
-function pptaTextRun(
-  text: string,
-  opts?: { sizePt?: number; bold?: boolean; italics?: boolean; color?: string },
-): TextRun {
-  return new TextRun({
-    text,
-    font: FONT,
-    size: ptToHalfPoints(opts?.sizePt ?? 12),
-    bold: opts?.bold,
-    italics: opts?.italics,
-    color: opts?.color || '000000',
-  });
-}
-
-function majorHeading(text: string, pageBreakBefore = true): Paragraph {
-  return new Paragraph({
-    alignment: AlignmentType.CENTER,
-    heading: HeadingLevel.HEADING_1,
-    pageBreakBefore,
-    spacing: { before: 0, after: 480, line: 240 }, // 24 pt after per official 2026 .dotx!
-    children: [pptaTextRun(text.toUpperCase(), { sizePt: 14, bold: true })],
-  });
-}
-
-function bodyParagraph(
-  text: string,
-  lineVal: number,
-  indentFirstLine = true,
-  italics = false,
-): Paragraph {
-  return new Paragraph({
-    alignment: AlignmentType.BOTH,
-    indent: indentFirstLine ? { firstLine: PPTA_SPECS.indent.firstLineTwips } : undefined,
-    spacing: { before: 0, after: 0, line: lineVal },
-    children: [pptaTextRun(text, { sizePt: 12, italics })],
-  });
-}
-
-function emptyLine(count = 1): Paragraph[] {
-  return Array.from({ length: count }, () =>
-    new Paragraph({
-      spacing: { before: 0, after: 0, line: 240 },
-      children: [pptaTextRun('', { sizePt: 12 })],
-    }),
-  );
-}
-
 async function fetchIpbLogoBytes(): Promise<Uint8Array | null> {
   try {
     const resp = await fetch('/ipb-logo.png');
@@ -824,7 +765,155 @@ async function fetchIpbLogoBytes(): Promise<Uint8Array | null> {
  * Graphical Abstract, 200-word Abstract (foreign italicized), Examiner Panel + Approval Page,
  * numbered subchapters, and Supplement 9 abbreviated CSE References!
  */
-export async function generatePptaTemplateDocx(data: PptaTemplateData): Promise<Blob> {
+export function getBlankTemplateData(
+  templateId: DocumentTemplateId = 'skripsi_saintek',
+  language: DocumentLanguage = 'id',
+): PptaTemplateData {
+  const spec = PPTA_TEMPLATES[templateId];
+  const fac = IPB_FACULTIES.find((f) => f.code === spec.defaultFacultyCode) || IPB_FACULTIES[0];
+  return {
+    language,
+    templateId,
+    presentationMode: 'digital_watermark',
+    facultyCode: fac.code,
+    department: '',
+    studyProgram: '',
+    degreeName: fac.defaultDegree,
+    titleId: '',
+    titleEn: '',
+    authorName: '',
+    nim: '',
+    groupMembers: [{ id: 'gm-1', name: '', nim: '' }],
+    year: String(new Date().getFullYear()),
+    graduationMonthYear: '',
+    examDate: '',
+    usedAi: false,
+    aiToolsUsed: '',
+    aiUsageReason: '',
+    examiner1Name: '',
+    examiner2Name: '',
+    supervisor1Name: '',
+    supervisor1Nip: '',
+    supervisor2Name: '',
+    supervisor2Nip: '',
+    supervisor3Name: '',
+    supervisor3Nip: '',
+    headOfProdiName: '',
+    headOfProdiNip: '',
+    showSecondOfficial: false,
+    headOfDeptName: '',
+    headOfDeptNip: '',
+    headOfDeptTitle: 'Ketua Departemen',
+    spacingMode: 'final_1.0',
+    marginMode: 'mirror_4333',
+    includeTinjauanPustaka: false,
+    includeHighlights: false,
+    includeGraphicalAbstract: false,
+    highlightsId: ['', '', ''],
+    highlightsEn: ['', '', ''],
+    graphicalAbstractTitleId: '',
+    graphicalAbstractTitleEn: '',
+    abstractId: '',
+    keywordsId: '',
+    abstractEn: '',
+    keywordsEn: '',
+    ringkasanId: '',
+    ringkasanEn: '',
+    prakata: '',
+    chapters: getDefaultChaptersForTemplate(templateId, language, false).map((ch) => ({
+      ...ch,
+      subchapters: ch.subchapters.map((sub) => ({ ...sub, body: '' })),
+    })),
+    tables: [],
+    references: [],
+    biography: '',
+  };
+}
+
+function withDocxPlaceholders(raw: PptaTemplateData): PptaTemplateData {
+  const isEn = raw.language === 'en';
+  const fill = (val: string | undefined, fallbackId: string, fallbackEn: string) =>
+    val && val.trim() ? val : isEn ? fallbackEn : fallbackId;
+
+  return {
+    ...raw,
+    titleId: fill(raw.titleId, '[JUDUL TUGAS AKHIR BAHASA INDONESIA]', '[INDONESIAN TITLE]'),
+    titleEn: fill(raw.titleEn, '[JUDUL BAHASA INGGRIS]', '[ENGLISH THESIS TITLE]'),
+    authorName: fill(raw.authorName, '[NAMA LENGKAP MAHASISWA]', '[STUDENT FULL NAME]'),
+    nim: fill(raw.nim, '[NIM]', '[STUDENT ID]'),
+    groupMembers:
+      raw.groupMembers.length > 0
+        ? raw.groupMembers.map((m, idx) => ({
+            ...m,
+            name: fill(m.name, `[NAMA ANGGOTA ${idx + 1}]`, `[MEMBER ${idx + 1} NAME]`),
+            nim: fill(m.nim, '[NIM]', '[STUDENT ID]'),
+          }))
+        : [{ id: 'gm-1', name: isEn ? '[MEMBER 1 NAME]' : '[NAMA ANGGOTA 1]', nim: '[NIM]' }],
+    studyProgram: fill(raw.studyProgram, '[Program Studi]', '[Study Program]'),
+    degreeName: fill(raw.degreeName, '[Nama Gelar]', '[Degree Name]'),
+    year: raw.year.trim() || String(new Date().getFullYear()),
+    graduationMonthYear: fill(raw.graduationMonthYear, '[Bulan Tahun]', '[Month Year]'),
+    examDate: fill(raw.examDate, '[Tanggal Ujian]', '[Exam Date]'),
+    examiner1Name: fill(raw.examiner1Name, '[Nama Penguji 1]', '[Examiner 1 Name]'),
+    examiner2Name: fill(raw.examiner2Name, '[Nama Penguji 2]', '[Examiner 2 Name]'),
+    supervisor1Name: fill(raw.supervisor1Name, '[Nama Pembimbing 1]', '[1st Supervisor Name]'),
+    supervisor1Nip: fill(raw.supervisor1Nip, '[NIP]', '[Employee ID]'),
+    headOfProdiName: fill(raw.headOfProdiName, '[Nama Ketua Program Studi]', '[Head of Study Program]'),
+    headOfProdiNip: fill(raw.headOfProdiNip, '[NIP]', '[Employee ID]'),
+    headOfDeptName: fill(raw.headOfDeptName, '[Nama Pejabat]', '[Official Name]'),
+    headOfDeptNip: fill(raw.headOfDeptNip, '[NIP]', '[Employee ID]'),
+    headOfDeptTitle: fill(raw.headOfDeptTitle, 'Ketua Departemen', 'Head of Department'),
+    aiToolsUsed: fill(raw.aiToolsUsed, '[Nama Alat AI]', '[AI Tool Name]'),
+    aiUsageReason: fill(raw.aiUsageReason, '[tujuan penggunaan]', '[purpose of use]'),
+    graphicalAbstractTitleId: fill(
+      raw.graphicalAbstractTitleId,
+      '[Judul Ringkas Maksimal Enam Kata]',
+      '[Short Title Maximum Six Words]',
+    ),
+    graphicalAbstractTitleEn: fill(
+      raw.graphicalAbstractTitleEn,
+      '[Short Title Maximum Six Words]',
+      '[Short Title Maximum Six Words]',
+    ),
+    abstractId: fill(
+      raw.abstractId,
+      '[Tulis abstrak bahasa Indonesia maksimal 200 kata dalam satu paragraf di sini.]',
+      '[Write Indonesian abstract maximum 200 words in one paragraph here.]',
+    ),
+    abstractEn: fill(
+      raw.abstractEn,
+      '[Write English abstract maximum 200 words in one paragraph here.]',
+      '[Write English abstract maximum 200 words in one paragraph here.]',
+    ),
+    keywordsId: fill(raw.keywordsId, 'kata kunci 1, kata kunci 2, kata kunci 3', 'kata kunci 1, kata kunci 2, kata kunci 3'),
+    keywordsEn: fill(raw.keywordsEn, 'keyword 1, keyword 2, keyword 3', 'keyword 1, keyword 2, keyword 3'),
+    ringkasanId: fill(
+      raw.ringkasanId,
+      '[Tulis ringkasan penelitian bahasa Indonesia maksimal 2 halaman di sini.]',
+      '[Write Indonesian summary up to 2 pages here.]',
+    ),
+    ringkasanEn: fill(
+      raw.ringkasanEn,
+      '[Write English summary up to 2 pages here.]',
+      '[Write English summary up to 2 pages here.]',
+    ),
+    prakata: fill(
+      raw.prakata,
+      '[Tulis prakata dan ucapan terima kasih di sini.]',
+      '[Write preface and acknowledgments here.]',
+    ),
+    biography: fill(
+      raw.biography,
+      '[Tulis riwayat hidup singkat penulis di sini.]',
+      '[Write brief author biography here.]',
+    ),
+  };
+}
+
+const FONT = PPTA_SPECS.font.primary;
+
+async function buildBlockContext(rawData: PptaTemplateData): Promise<BlockBuildContext> {
+  const data = withDocxPlaceholders(rawData);
   const isEn = data.language === 'en';
   const faculty = IPB_FACULTIES.find((f) => f.code === data.facultyCode) || IPB_FACULTIES[0];
   const tpl = PPTA_TEMPLATES[data.templateId];
@@ -833,986 +922,138 @@ export async function generatePptaTemplateDocx(data: PptaTemplateData): Promise<
   const logoBytes = await fetchIpbLogoBytes();
 
   const workTitle = isEn ? tpl.workTitleEn : tpl.workTitleId;
+  const workTitleCase = workTitle
+    .split(/\s+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''))
+    .join(' ');
   const primaryTitle = isEn ? data.titleEn : data.titleId;
-  const facultyDisplay = isEn ? faculty.englishName : faculty.name;
-
-  const pageMargins = {
-    top: cmToTwips(marginSpec.topCm),
-    bottom: cmToTwips(marginSpec.bottomCm),
-    left: cmToTwips(marginSpec.leftCm),
-    right: cmToTwips(marginSpec.rightCm),
-    header: cmToTwips(marginSpec.headerCm),
-    footer: cmToTwips(marginSpec.footerCm),
-  };
+  const facultyDisplay = (isEn ? faculty.englishName : faculty.name)
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const pageSize = {
     width: PPTA_SPECS.paper.widthTwips,
     height: PPTA_SPECS.paper.heightTwips,
   };
 
-  const authorBlockLines: Paragraph[] = tpl.isGroup
-    ? data.groupMembers.map(
-        (m) =>
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 40, line: 240 },
-            children: [pptaTextRun(`${m.name.toUpperCase()} (${m.nim.toUpperCase()})`, { sizePt: 14, bold: true })],
-          }),
-      )
-    : [
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 40, line: 240 },
-          children: [pptaTextRun(data.authorName.toUpperCase(), { sizePt: 14, bold: true })],
-        }),
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 0, line: 240 },
-          children: [pptaTextRun(data.nim.toUpperCase(), { sizePt: 14, bold: true })],
-        }),
-      ];
-
-  // ================= SECTION 1: COVER + AI DECLARATION & COPYRIGHT (Same Page per PPTA 2026!) =================
-  const section1Children: Paragraph[] = [
-    // Official 2.5 cm IPB Statuta Logo ON TOP (exact order per PPTA 2026 & cover.tex!)
-    ...(logoBytes
-      ? [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 240, after: 280 },
-            children: [
-              new ImageRun({
-                type: 'png',
-                data: logoBytes,
-                transformation: { width: 95, height: 95 },
-              }),
-            ],
-          }),
-        ]
-      : emptyLine(2)),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 360, line: 240 },
-      children: [pptaTextRun(isEn ? 'IPB UNIVERSITY' : 'INSTITUT PERTANIAN BOGOR', { sizePt: 14, bold: true })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 120, after: 360, line: 240 },
-      children: [pptaTextRun(primaryTitle.toUpperCase(), { sizePt: 14, bold: true })],
-    }),
-    ...emptyLine(2),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 360, line: 240 },
-      children: [pptaTextRun(workTitle, { sizePt: 14, bold: true })],
-    }),
-    ...emptyLine(2),
-    ...authorBlockLines,
-    ...emptyLine(5),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40, line: 240 },
-      children: [pptaTextRun(facultyDisplay.toUpperCase(), { sizePt: 14, bold: true })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40, line: 240 },
-      children: [pptaTextRun(data.studyProgram.toUpperCase(), { sizePt: 14, bold: true })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40, line: 240 },
-      children: [pptaTextRun('BOGOR', { sizePt: 14, bold: true })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 0, line: 240 },
-      children: [pptaTextRun(data.year, { sizePt: 14, bold: true })],
-    }),
-
-    // Official 2026 Declaration Page (includes Mandatory AI Declaration!)
-    majorHeading(
-      isEn
-        ? `DECLARATION ON ${workTitle}, INFORMATION SOURCES, USE OF AI, AND COPYRIGHT TRANSFER`
-        : `PERNYATAAN MENGENAI ${workTitle}, SUMBER INFORMASI, PENGGUNAAN AI, DAN PELIMPAHAN HAK CIPTA`,
-      true,
-    ),
-    bodyParagraph(
-      isEn
-        ? `I hereby declare that the ${workTitle.toLowerCase()} entitled "${primaryTitle}" is one of the requirements to obtain the degree of ${data.degreeName}. This work is my own, completed under the guidance of my supervisor(s), and has not been submitted in any form to any other higher education institution. Sources of information derived or quoted from published or unpublished works by other authors have been cited in the text and included in the References at the end of this ${workTitle.toLowerCase()}.`
-        : `Dengan ini saya menyatakan bahwa ${workTitle.toLowerCase()} dengan judul "${primaryTitle}" merupakan salah satu syarat untuk memperoleh gelar ${data.degreeName}. Karya ini adalah karya saya dengan arahan dari dosen pembimbing dan belum diajukan dalam bentuk apa pun kepada perguruan tinggi mana pun. Sumber informasi yang berasal atau dikutip dari karya yang diterbitkan maupun tidak diterbitkan dari penulis lain telah disebutkan dalam teks dan dicantumkan dalam Daftar Pustaka di bagian akhir ${workTitle.toLowerCase()} ini.`,
-      240,
-      true,
-    ),
-    ...emptyLine(1),
-    bodyParagraph(
-      isEn
-        ? data.usedAi
-          ? `In the preparation of this work, I used the assistance of artificial intelligence, specifically ${data.aiToolsUsed || '[AI tool name]'}, for ${data.aiUsageReason || 'language editing and proofreading'}. After using that tool/service, I reviewed and edited the content as necessary and take full responsibility for the content of this final work.`
-          : `In the preparation of this work, I did not use the assistance of artificial intelligence. I take full responsibility for the entire content of this final work.`
-        : data.usedAi
-          ? `Dalam penyusunan karya ini, saya menggunakan bantuan kecerdasan buatan ${data.aiToolsUsed || '[nama alat/layanan]'} untuk ${data.aiUsageReason || 'penyuntingan bahasa'}. Setelah menggunakan alat/layanan tersebut, saya meninjau dan menyunting konten sesuai kebutuhan serta bertanggung jawab penuh atas isi karya tugas akhir ini.`
-          : `Dalam penyusunan karya ini, saya tidak menggunakan bantuan kecerdasan buatan. Saya bertanggung jawab penuh atas seluruh isi karya tugas akhir ini.`,
-      240,
-      true,
-    ),
-    ...emptyLine(1),
-    bodyParagraph(
-      isEn
-        ? 'I hereby transfer the copyright of my written work to IPB University.'
-        : 'Dengan ini saya melimpahkan hak cipta dari karya tulis saya kepada Institut Pertanian Bogor.',
-      240,
-      true,
-    ),
-    ...emptyLine(3),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(`Bogor, ${data.graduationMonthYear}`, { sizePt: 12 })],
-    }),
-    ...emptyLine(3),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(data.authorName, { sizePt: 12 })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(`${isEn ? 'Student ID (NIM)' : 'NIM'} ${data.nim}`, { sizePt: 12 })],
-    }),
-
-    // Official 2026 IPB Copyright block at bottom of the SAME Pernyataan page (exact per pernyataan.tex!)
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 420, after: 40, line: 240 },
-      children: [
-        pptaTextRun(
-          isEn ? `© Copyright by IPB, ${data.year}` : `© Hak Cipta milik IPB, ${data.year}`,
-          { sizePt: 14, bold: true },
-        ),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 180, line: 240 },
-      children: [
-        pptaTextRun(
-          isEn ? 'Copyright protected by Law' : 'Hak Cipta dilindungi Undang-Undang',
-          { sizePt: 14, bold: true },
-        ),
-      ],
-    }),
-    bodyParagraph(
-      isEn
-        ? 'It is prohibited to quote part or the entirety of this written work without citing or mentioning the source. Citation is only for the purposes of education, research, writing scientific papers, compiling reports, writing critiques, or reviewing a problem, and the citation does not inflict harm to IPB.'
-        : 'Dilarang mengutip sebagian atau seluruh karya tulis ini tanpa mencantumkan atau menyebutkan sumbernya. Pengutipan hanya untuk kepentingan pendidikan, penelitian, penulisan karya ilmiah, penyusunan laporan, penulisan kritik, atau tinjauan suatu masalah, dan pengutipan tersebut tidak merugikan kepentingan IPB.',
-      240,
-      false,
-    ),
-    ...emptyLine(1),
-    bodyParagraph(
-      isEn
-        ? 'It is prohibited to publish and reproduce part or the entirety of this written work in any form without permission from IPB.'
-        : 'Dilarang mengumumkan dan memperbanyak sebagian atau seluruh karya tulis ini dalam bentuk apa pun tanpa izin IPB.',
-      240,
-      false,
-    ),
-  ];
-
-  // ================= SECTION 2: FRONT MATTER (Lower Roman i, ii, iii... starting at SOROTAN!) =================
-  const hasSecondSup = data.supervisor2Name.trim().length > 0;
-  const supListId = hasSecondSup
-    ? `${data.supervisor1Name} dan ${data.supervisor2Name}`
-    : data.supervisor1Name;
-  const supListEn = hasSecondSup
-    ? `${data.supervisor1Name} and ${data.supervisor2Name}`
-    : data.supervisor1Name;
-
-  const sortedKwId = sortKeywordsAlphabetically(data.keywordsId);
-  const sortedKwEn = sortKeywordsAlphabetically(data.keywordsEn);
-
-  const graphicalHeadingId = tpl.usesGraphicalSummary ? 'RINGKASAN VISUAL' : 'ABSTRAK GRAFIS';
-  const graphicalHeadingEn = tpl.usesGraphicalSummary ? 'GRAPHICAL SUMMARY' : 'GRAPHICAL ABSTRACT';
-
-  const section2Children: (Paragraph | Table | TableOfContents)[] = [
-    // 1. SOROTAN / HIGHLIGHTS (Primary language first, then secondary)
-    majorHeading(isEn ? 'HIGHLIGHTS' : 'SOROTAN', false),
-    new Paragraph({
-      alignment: AlignmentType.BOTH,
-      spacing: { after: 160, line: 240 },
-      children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
-        pptaTextRun(
-          isEn
-            ? `${data.titleEn}. Supervised by ${supListEn}.`
-            : `${data.titleId}. Dibimbing oleh ${supListId}.`,
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-    ...(isEn ? data.highlightsEn : data.highlightsId)
-      .filter((h) => h.trim())
-      .map(
-        (point) =>
-          new Paragraph({
-            alignment: AlignmentType.BOTH,
-            indent: { left: cmToTwips(0.5), hanging: cmToTwips(0.3) },
-            spacing: { after: 80, line: 240 },
-            children: [pptaTextRun(`• ${point.trim()}`, { sizePt: 12 })],
-          }),
-      ),
-
-    majorHeading(isEn ? 'SOROTAN' : 'HIGHLIGHTS', true),
-    new Paragraph({
-      alignment: AlignmentType.BOTH,
-      spacing: { after: 160, line: 240 },
-      children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
-        pptaTextRun(
-          isEn
-            ? `${data.titleId}. Dibimbing oleh ${supListId}.`
-            : `${data.titleEn}. Supervised by ${supListEn}.`,
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-    ...(isEn ? data.highlightsId : data.highlightsEn)
-      .filter((h) => h.trim())
-      .map(
-        (point) =>
-          new Paragraph({
-            alignment: AlignmentType.BOTH,
-            indent: { left: cmToTwips(0.5), hanging: cmToTwips(0.3) },
-            spacing: { after: 80, line: 240 },
-            children: [pptaTextRun(`• ${point.trim()}`, { sizePt: 12, italics: true })],
-          }),
-      ),
-
-    // 2. ABSTRAK GRAFIS / RINGKASAN VISUAL (1 page, title <=6 content words below)
-    majorHeading(isEn ? graphicalHeadingEn : graphicalHeadingId, true),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: {
-                top: { style: BorderStyle.DASHED, size: 6, color: '94A3B8' },
-                bottom: { style: BorderStyle.DASHED, size: 6, color: '94A3B8' },
-                left: { style: BorderStyle.DASHED, size: 6, color: '94A3B8' },
-                right: { style: BorderStyle.DASHED, size: 6, color: '94A3B8' },
-              },
-              children: [
-                ...emptyLine(5),
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  children: [
-                    pptaTextRun(
-                      isEn
-                        ? '[Insert High-Resolution Graphical Abstract Image Here — Minimum 300 DPI]'
-                        : '[Sisipkan Gambar Abstrak Grafis / Ringkasan Visual di Sini — Minimal 300 DPI]',
-                      { sizePt: 11, italics: true, color: '64748B' },
-                    ),
-                  ],
-                }),
-                ...emptyLine(5),
-              ],
-            }),
-          ],
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 200, after: 0, line: 240 },
-      children: [
-        pptaTextRun(
-          isEn ? data.graphicalAbstractTitleEn : data.graphicalAbstractTitleId,
-          { sizePt: 12, bold: true },
-        ),
-      ],
-    }),
-
-    // 3. ABSTRAK & ABSTRACT (Primary regular, Foreign ITALIC per official PPTA 2026!)
-    majorHeading(isEn ? 'ABSTRACT' : 'ABSTRAK', true),
-    new Paragraph({
-      alignment: AlignmentType.BOTH,
-      spacing: { after: 160, line: 240 },
-      children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
-        pptaTextRun(
-          isEn
-            ? `${data.titleEn}. Supervised by ${supListEn}.`
-            : `${data.titleId}. Dibimbing oleh ${supListId}.`,
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-    bodyParagraph(isEn ? data.abstractEn : data.abstractId, 240, true, false),
-    ...emptyLine(1),
-    new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 60, line: 240 },
-      children: [
-        pptaTextRun(isEn ? 'Keywords: ' : 'Kata kunci: ', { sizePt: 12, bold: true }),
-        pptaTextRun((isEn ? sortedKwEn : sortedKwId).join(', '), { sizePt: 12 }),
-      ],
-    }),
-
-    majorHeading(isEn ? 'ABSTRAK' : 'ABSTRACT', true),
-    new Paragraph({
-      alignment: AlignmentType.BOTH,
-      spacing: { after: 160, line: 240 },
-      children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true, italics: true }),
-        pptaTextRun(
-          isEn
-            ? `${data.titleId}. Dibimbing oleh ${supListId}.`
-            : `${data.titleEn}. Supervised by ${supListEn}.`,
-          { sizePt: 12, italics: true },
-        ),
-      ],
-    }),
-    // Official 2026 rule: Foreign-language abstract MUST be italicized!
-    bodyParagraph(isEn ? data.abstractId : data.abstractEn, 240, true, true),
-    ...emptyLine(1),
-    new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 60, line: 240 },
-      children: [
-        pptaTextRun(isEn ? 'Kata kunci: ' : 'Keywords: ', { sizePt: 12, bold: true, italics: true }),
-        pptaTextRun((isEn ? sortedKwId : sortedKwEn).join(', '), { sizePt: 12, italics: true }),
-      ],
-    }),
-
-    // 3b. RINGKASAN & SUMMARY (Official PPTA 2026 page for Tesis, Disertasi, Prototipe, Proyek — up to 2 pages!)
-    ...(tpl.usesGraphicalSummary && data.ringkasanId?.trim()
-      ? [
-          majorHeading(isEn ? 'SUMMARY' : 'RINGKASAN', true),
-          new Paragraph({
-            alignment: AlignmentType.BOTH,
-            spacing: { after: 160, line: 240 },
-            children: [
-              pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
-              pptaTextRun(
-                isEn
-                  ? `${data.titleEn}. Supervised by ${supListEn}.`
-                  : `${data.titleId}. Dibimbing oleh ${supListId}.`,
-                { sizePt: 12 },
-              ),
-            ],
-          }),
-          ...(isEn ? data.ringkasanEn || data.ringkasanId : data.ringkasanId)
-            .split(/\n+/)
-            .filter((x) => x.trim())
-            .map((pText) => bodyParagraph(pText.trim(), 240, true, false)),
-          ...emptyLine(1),
-          new Paragraph({
-            alignment: AlignmentType.LEFT,
-            spacing: { before: 60, line: 240 },
-            children: [
-              pptaTextRun(isEn ? 'Keywords: ' : 'Kata kunci: ', { sizePt: 12, bold: true }),
-              pptaTextRun((isEn ? sortedKwEn : sortedKwId).join(', '), { sizePt: 12 }),
-            ],
-          }),
-          ...(data.ringkasanEn?.trim()
-            ? [
-                majorHeading(isEn ? 'RINGKASAN' : 'SUMMARY', true),
-                new Paragraph({
-                  alignment: AlignmentType.BOTH,
-                  spacing: { after: 160, line: 240 },
-                  children: [
-                    pptaTextRun(`${data.authorName.toUpperCase()}. `, {
-                      sizePt: 12,
-                      bold: true,
-                      italics: true,
-                    }),
-                    pptaTextRun(
-                      isEn
-                        ? `${data.titleId}. Dibimbing oleh ${supListId}.`
-                        : `${data.titleEn}. Supervised by ${supListEn}.`,
-                      { sizePt: 12, italics: true },
-                    ),
-                  ],
-                }),
-                ...(isEn ? data.ringkasanId : data.ringkasanEn)
-                  .split(/\n+/)
-                  .filter((x) => x.trim())
-                  .map((pText) => bodyParagraph(pText.trim(), 240, true, true)),
-              ]
-            : []),
-        ]
-      : []),
-
-    // 4. TIM PENGUJI (Even page facing Approval Page)
-    new Paragraph({
-      pageBreakBefore: true,
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 600, after: 160, line: 240 },
-      children: [
-        pptaTextRun(
-          data.templateId.startsWith('disertasi')
-            ? isEn
-              ? 'External Examiners in the Closed Doctoral Examination:'
-              : 'Penguji Luar Komisi Pembimbing pada Ujian Tertutup Disertasi:'
-            : isEn
-              ? `Examiner Panel in the ${workTitle} Exam:`
-              : `Tim Penguji pada Ujian ${workTitle}:`,
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-    new Paragraph({
-      indent: { left: cmToTwips(0.5) },
-      spacing: { after: 80, line: 240 },
-      children: [pptaTextRun(`1  ${data.examiner1Name}`, { sizePt: 12 })],
-    }),
-    ...(data.examiner2Name.trim()
-      ? [
-          new Paragraph({
-            indent: { left: cmToTwips(0.5) },
-            spacing: { after: 160, line: 240 },
-            children: [pptaTextRun(`2  ${data.examiner2Name}`, { sizePt: 12 })],
-          }),
-        ]
-      : []),
-    ...(data.templateId.startsWith('disertasi')
-      ? [
-          new Paragraph({
-            alignment: AlignmentType.LEFT,
-            spacing: { before: 240, after: 120, line: 240 },
-            children: [
-              pptaTextRun(
-                isEn
-                  ? 'External Promoters in the Open Doctoral Promotion:'
-                  : 'Promotor Luar Komisi Pembimbing pada Sidang Promosi Terbuka Disertasi:',
-                { sizePt: 12 },
-              ),
-            ],
-          }),
-          new Paragraph({
-            indent: { left: cmToTwips(0.5) },
-            spacing: { after: 80, line: 240 },
-            children: [pptaTextRun('1  Nama lengkap dan gelar', { sizePt: 12 })],
-          }),
-          new Paragraph({
-            indent: { left: cmToTwips(0.5) },
-            spacing: { after: 80, line: 240 },
-            children: [pptaTextRun('2  Nama lengkap dan gelar', { sizePt: 12 })],
-          }),
-        ]
-      : []),
-
-    // 5. LEMBAR PENGESAHAN (Odd page — exact official PPTA 2026 layout: NO title heading, vertical left-info + right-signature-line rows!)
-    new Paragraph({
-      pageBreakBefore: true,
-      spacing: { before: 0, after: 0, line: 240 },
-      children: [pptaTextRun('', { sizePt: 12 })],
-    }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: NO_BORDERS,
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 28, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 80, line: 240 },
-                  children: [
-                    pptaTextRun(
-                      isEn ? `${workTitle} Title` : `Judul ${workTitle.charAt(0) + workTitle.slice(1).toLowerCase()}`,
-                      { sizePt: 12 },
-                    ),
-                  ],
-                }),
-              ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 3, type: WidthType.PERCENTAGE },
-              children: [new Paragraph({ children: [pptaTextRun(':', { sizePt: 12 })] })],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 69, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 80, line: 240 },
-                  children: [pptaTextRun(primaryTitle, { sizePt: 12 })],
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 28, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 60, line: 240 },
-                  children: [pptaTextRun(isEn ? 'Name' : 'Nama', { sizePt: 12 })],
-                }),
-              ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 3, type: WidthType.PERCENTAGE },
-              children: [new Paragraph({ children: [pptaTextRun(':', { sizePt: 12 })] })],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 69, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 60, line: 240 },
-                  children: [pptaTextRun(data.authorName, { sizePt: 12 })],
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 28, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 120, line: 240 },
-                  children: [pptaTextRun(isEn ? 'Student ID (NIM)' : 'NIM', { sizePt: 12 })],
-                }),
-              ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 3, type: WidthType.PERCENTAGE },
-              children: [new Paragraph({ children: [pptaTextRun(':', { sizePt: 12 })] })],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 69, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 120, line: 240 },
-                  children: [pptaTextRun(data.nim, { sizePt: 12 })],
-                }),
-              ],
-            }),
-          ],
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 240, after: 200, line: 240 },
-      children: [pptaTextRun(isEn ? 'Approved by' : 'Disetujui oleh', { sizePt: 12 })],
-    }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: NO_BORDERS,
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 58, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              children: [
-                new Paragraph({
-                  spacing: { before: 120, after: 40, line: 240 },
-                  children: [pptaTextRun(isEn ? '1st supervisor:' : 'Pembimbing 1:', { sizePt: 12 })],
-                }),
-                new Paragraph({
-                  spacing: { after: 180, line: 240 },
-                  children: [pptaTextRun(data.supervisor1Name, { sizePt: 12 })],
-                }),
-              ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 42, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              children: [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { after: 180, line: 240 },
-                  children: [pptaTextRun('__________________', { sizePt: 12 })],
-                }),
-              ],
-            }),
-          ],
-        }),
-        ...(hasSecondSup
-          ? [
-              new TableRow({
-                children: [
-                  new TableCell({
-                    borders: NO_BORDERS,
-                    width: { size: 58, type: WidthType.PERCENTAGE },
-                    verticalAlign: VerticalAlign.BOTTOM,
-                    children: [
-                      new Paragraph({
-                        spacing: { before: 120, after: 40, line: 240 },
-                        children: [pptaTextRun(isEn ? '2nd supervisor:' : 'Pembimbing 2:', { sizePt: 12 })],
-                      }),
-                      new Paragraph({
-                        spacing: { after: 180, line: 240 },
-                        children: [pptaTextRun(data.supervisor2Name, { sizePt: 12 })],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    borders: NO_BORDERS,
-                    width: { size: 42, type: WidthType.PERCENTAGE },
-                    verticalAlign: VerticalAlign.BOTTOM,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 180, line: 240 },
-                        children: [pptaTextRun('__________________', { sizePt: 12 })],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ]
-          : []),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 280, after: 200, line: 240 },
-      children: [pptaTextRun(isEn ? 'Acknowledged by' : 'Diketahui oleh', { sizePt: 12 })],
-    }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: NO_BORDERS,
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 58, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              children: [
-                new Paragraph({
-                  spacing: { before: 120, after: 40, line: 240 },
-                  children: [
-                    pptaTextRun(
-                      isEn ? `Head of ${data.studyProgram} Study Program:` : `Ketua Program Studi ${data.studyProgram}:`,
-                      { sizePt: 12 },
-                    ),
-                  ],
-                }),
-                new Paragraph({
-                  spacing: { after: 20, line: 240 },
-                  children: [pptaTextRun(data.headOfProdiName, { sizePt: 12 })],
-                }),
-                new Paragraph({
-                  spacing: { after: 180, line: 240 },
-                  children: [
-                    pptaTextRun(`${isEn ? 'Employee ID (NIP)' : 'NIP'} ${data.headOfProdiNip}`, { sizePt: 12 }),
-                  ],
-                }),
-              ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 42, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.BOTTOM,
-              children: [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { after: 240, line: 240 },
-                  children: [pptaTextRun('__________________', { sizePt: 12 })],
-                }),
-              ],
-            }),
-          ],
-        }),
-        ...(data.showSecondOfficial !== false
-          ? [
-              new TableRow({
-                children: [
-                  new TableCell({
-                    borders: NO_BORDERS,
-                    width: { size: 58, type: WidthType.PERCENTAGE },
-                    verticalAlign: VerticalAlign.BOTTOM,
-                    children: [
-                      new Paragraph({
-                        spacing: { before: 120, after: 40, line: 240 },
-                        children: [pptaTextRun(`${data.headOfDeptTitle}:`, { sizePt: 12 })],
-                      }),
-                      new Paragraph({
-                        spacing: { after: 20, line: 240 },
-                        children: [pptaTextRun(data.headOfDeptName, { sizePt: 12 })],
-                      }),
-                      new Paragraph({
-                        spacing: { after: 180, line: 240 },
-                        children: [
-                          pptaTextRun(`${isEn ? 'Employee ID (NIP)' : 'NIP'} ${data.headOfDeptNip}`, { sizePt: 12 }),
-                        ],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    borders: NO_BORDERS,
-                    width: { size: 42, type: WidthType.PERCENTAGE },
-                    verticalAlign: VerticalAlign.BOTTOM,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 240, line: 240 },
-                        children: [pptaTextRun('__________________', { sizePt: 12 })],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ]
-          : []),
-      ],
-    }),
-    ...emptyLine(2),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: NO_BORDERS,
-      rows: [
-        new TableRow({
-          children: [
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 58, type: WidthType.PERCENTAGE },
-              children: data.templateId.startsWith('disertasi')
-                ? [
-                    new Paragraph({
-                      spacing: { after: 40, line: 240 },
-                      children: [
-                        pptaTextRun(
-                          `${isEn ? 'Closed Exam Date' : 'Tanggal Ujian Tertutup'}: ${data.examDate}`,
-                          { sizePt: 12 },
-                        ),
-                      ],
-                    }),
-                    new Paragraph({
-                      spacing: { after: 0, line: 240 },
-                      children: [
-                        pptaTextRun(
-                          `${isEn ? 'Promotion Exam Date' : 'Tanggal Ujian Promosi'}: ${data.graduationMonthYear}`,
-                          { sizePt: 12 },
-                        ),
-                      ],
-                    }),
-                  ]
-                : [
-                    new Paragraph({
-                      spacing: { after: 0, line: 240 },
-                      children: [
-                        pptaTextRun(
-                          `${isEn ? 'Exam Date' : 'Tanggal Ujian'}: ${data.examDate}`,
-                          { sizePt: 12 },
-                        ),
-                      ],
-                    }),
-                  ],
-            }),
-            new TableCell({
-              borders: NO_BORDERS,
-              width: { size: 42, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 0, line: 240 },
-                  children: [
-                    pptaTextRun(
-                      `${isEn ? 'Completion Date' : 'Tanggal Lulus'}: ${data.graduationMonthYear}`,
-                      { sizePt: 12 },
-                    ),
-                  ],
-                }),
-              ],
-            }),
-          ],
-        }),
-      ],
-    }),
-
-    // 6. PRAKATA / PREFACE
-    majorHeading(isEn ? 'PREFACE' : 'PRAKATA', true),
-    ...data.prakata
-      .split(/\n+/)
-      .filter((p) => p.trim())
-      .map((p) => bodyParagraph(p.trim(), spacingSpec.lineValue, true)),
-    ...emptyLine(2),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(`Bogor, ${data.graduationMonthYear}`, { sizePt: 12 })],
-    }),
-    ...emptyLine(2),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(data.authorName, { sizePt: 12 })],
-    }),
-
-    // 7. DAFTAR ISI (REAL LIVE WORD TOC FIELD + Auto-Update on Open!), DAFTAR TABEL, DAFTAR GAMBAR
-    majorHeading(isEn ? 'TABLE OF CONTENTS' : 'DAFTAR ISI', true),
-    new TableOfContents(isEn ? 'Table of Contents' : 'Daftar Isi', {
-      hyperlink: true,
-      headingStyleRange: '1-3',
-    }),
-    new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 120, after: 120, line: 240 },
-      children: [
-        pptaTextRun(
-          isEn
-            ? '(Tip: When opening in Microsoft Word, click "Yes" to update fields or right-click TOC → Update Field to refresh exact page numbers automatically.)'
-            : '(Tip Word: Klik "Yes" saat membuka file atau klik kanan Daftar Isi → Update Field untuk memperbarui nomor halaman otomatis.)',
-          { sizePt: 10, italics: true, color: '64748B' },
-        ),
-      ],
-    }),
-
-    majorHeading(isEn ? 'LIST OF TABLES' : 'DAFTAR TABEL', true),
-    ...((data.tables && data.tables.length > 0)
-      ? data.tables.map(
-          (tbl, ti) =>
-            new Paragraph({
-              spacing: { after: 40, line: 240 },
-              children: [
-                pptaTextRun(
-                  `${tbl.tableNumber.replace(/[.:]+$/, '') || String(ti + 1)}  ${normalizeTableCaptionPpta(tbl.caption)}`,
-                  { sizePt: 12 },
-                ),
-              ],
-            }),
-        )
-      : [
-          new Paragraph({
-            spacing: { line: 240 },
-            children: [
-              pptaTextRun(
-                isEn
-                  ? '1 Summary of primary evaluation parameters (omit list if only 1 table)'
-                  : '1 Ringkasan parameter evaluasi utama penelitian (jika tabel hanya satu tidak perlu dibuat daftar)',
-                { sizePt: 12 },
-              ),
-            ],
-          }),
-        ]),
-
-    majorHeading(isEn ? 'LIST OF FIGURES' : 'DAFTAR GAMBAR', true),
-    new Paragraph({
-      spacing: { line: 240 },
-      children: [
-        pptaTextRun(
-          isEn
-            ? '1 Research methodology flowchart (omit list if only 1 figure)'
-            : '1 Bagan alir tahapan penelitian (jika gambar hanya satu tidak perlu dibuat daftar)',
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-  ];
-
-  // ================= SECTION 3: MAIN BODY (Arabic 1, 2, 3... Top Right / Mirror) =================
-  const section3Children: (Paragraph | Table)[] = [];
-  const attachedTables = data.tables || [];
-  const placedTableIds = new Set<string>();
-
-  const matchesChapterHint = (ch: ChapterContent, hint: AttachedPptaTable['targetChapterHint']) => {
-    const idAndTitle = `${ch.id} ${ch.title}`.toLowerCase();
-    if (hint === 'pendahuluan') return /pendahuluan|introduction/.test(idAndTitle);
-    if (hint === 'metode') return /metode|method/.test(idAndTitle);
-    return /hasil|result|deskripsi|description|kasus|case|topik|topic/.test(idAndTitle);
+  // Official PPTA IPB 2026 Suplemen 1 P14: page number sits 2.0 cm from top edge!
+  const pageMargins = {
+    top: cmToTwips(marginSpec.topCm),
+    bottom: cmToTwips(marginSpec.bottomCm),
+    left: cmToTwips(marginSpec.leftCm),
+    right: cmToTwips(marginSpec.rightCm),
+    header: cmToTwips(2.0),
+    footer: cmToTwips(2.0),
   };
 
-  data.chapters.forEach((ch, chIdx) => {
-    section3Children.push(majorHeading(`${ch.roman} ${ch.title.toUpperCase()}`, chIdx > 0));
-    for (const sub of ch.subchapters) {
-      section3Children.push(
-        new Paragraph({
-          alignment: AlignmentType.LEFT,
-          heading: HeadingLevel.HEADING_2,
-          spacing: { before: 240, after: 120, line: spacingSpec.lineValue },
-          children: [pptaTextRun(`${sub.number} ${sub.title}`, { sizePt: 12, bold: true })],
-        }),
-      );
-      for (const pText of sub.body.split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
-        section3Children.push(bodyParagraph(pText, spacingSpec.lineValue, true));
-      }
-    }
+  const printableWidthTwips = Math.max(
+    5000,
+    PPTA_SPECS.paper.widthTwips - pageMargins.left - pageMargins.right,
+  );
 
-    // Automatically embed any Suplemen 5 tables targeted to this chapter!
-    for (const tbl of attachedTables) {
-      if (!placedTableIds.has(tbl.id) && matchesChapterHint(ch, tbl.targetChapterHint)) {
-        section3Children.push(...buildPptaTableDocxNodes(tbl));
-        placedTableIds.add(tbl.id);
-      }
-    }
-  });
+  const supNamesClean = [
+    data.supervisor1Name.trim(),
+    data.supervisor2Name.trim(),
+    (data.supervisor3Name || '').trim(),
+  ]
+    .filter(Boolean)
+    .map(stripAcademicTitlesUpper);
 
-  // Fallback: place any remaining unplaced tables before References
-  for (const tbl of attachedTables) {
-    if (!placedTableIds.has(tbl.id)) {
-      section3Children.push(...buildPptaTableDocxNodes(tbl));
-      placedTableIds.add(tbl.id);
+  const hasSecondSup = data.supervisor2Name.trim().length > 0;
+  const hasThirdSup = (data.supervisor3Name || '').trim().length > 0;
+
+  const supListId =
+    supNamesClean.length <= 1
+      ? supNamesClean[0] || ''
+      : supNamesClean.length === 2
+        ? `${supNamesClean[0]} dan ${supNamesClean[1]}`
+        : `${supNamesClean.slice(0, -1).join(', ')}, dan ${supNamesClean[supNamesClean.length - 1]}`;
+  const supListEn =
+    supNamesClean.length <= 1
+      ? supNamesClean[0] || ''
+      : supNamesClean.length === 2
+        ? `${supNamesClean[0]} and ${supNamesClean[1]}`
+        : `${supNamesClean.slice(0, -1).join(', ')}, and ${supNamesClean[supNamesClean.length - 1]}`;
+
+  return {
+    data,
+    isEn,
+    tpl,
+    faculty,
+    workTitle,
+    workTitleCase,
+    primaryTitle,
+    absTitleId: toAbstractTitleCase(data.titleId, 'id'),
+    absTitleEn: toAbstractTitleCase(data.titleEn, 'en'),
+    supListId,
+    supListEn,
+    hasSecondSup,
+    hasThirdSup,
+    sortedKwId: sortKeywordsAlphabetically(data.keywordsId),
+    sortedKwEn: sortKeywordsAlphabetically(data.keywordsEn),
+    facultyDisplay,
+    lineVal: spacingSpec.lineValue,
+    logoBytes,
+    pageSize,
+    pageMargins,
+    printableWidthTwips,
+  };
+}
+
+function toLowerRoman(num: number): string {
+  const map: [number, string][] = [
+    [10, 'x'],
+    [9, 'ix'],
+    [5, 'v'],
+    [4, 'iv'],
+    [1, 'i'],
+  ];
+  let n = Math.max(1, num);
+  let out = '';
+  for (const [val, sym] of map) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
     }
   }
+  return out;
+}
 
-  // REFERENCES / DAFTAR PUSTAKA (auto-sorted alphabetically + Supplement 9 publisher abbreviation!)
-  const sortedRefs = [...data.references].sort((a, b) =>
-    a.authors.localeCompare(b.authors, 'id', { sensitivity: 'base' }),
-  );
-  section3Children.push(majorHeading(isEn ? 'REFERENCES' : 'DAFTAR PUSTAKA', true));
-  for (const ref of sortedRefs) {
-    const formatted = formatBibliographyCSE(ref, data.language, true);
-    section3Children.push(
-      new Paragraph({
-        alignment: AlignmentType.BOTH,
-        indent: {
-          left: PPTA_SPECS.indent.hangingBibTwips,
-          hanging: PPTA_SPECS.indent.hangingBibTwips,
-        },
-        spacing: { before: 0, after: 80, line: 240 },
-        children: formatted.segments.map((seg) =>
-          pptaTextRun(seg.text, { sizePt: 12, italics: seg.italic }),
-        ),
-      }),
-    );
+function estimateIllustrationListsRoman(blocks: DocBlock[]): string {
+  let romanPage = 0;
+  let inRoman = false;
+  for (const b of blocks) {
+    if (b.pageNumberMode === 'roman_start') {
+      inRoman = true;
+      romanPage = 1;
+    } else if (inRoman) {
+      if (b.pageNumberMode === 'arabic_start' || b.pageNumberMode === 'arabic_continue') {
+        break;
+      }
+      if (b.breakPolicy === 'section_even') {
+        romanPage = romanPage % 2 === 1 ? romanPage + 1 : romanPage + 2;
+      } else if (b.breakPolicy === 'section_odd') {
+        romanPage = romanPage % 2 === 0 ? romanPage + 1 : romanPage + 2;
+      } else {
+        romanPage += 1;
+      }
+    }
+    if (b.id === 'illustration_lists') {
+      return toLowerRoman(romanPage || 1);
+    }
   }
+  return 'viii';
+}
 
-  // APPENDICES & BIOGRAPHY
-  section3Children.push(
-    majorHeading(isEn ? 'APPENDICES' : 'LAMPIRAN', true),
-    new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 120, after: 120, line: 240 },
-      children: [
-        pptaTextRun(
-          isEn ? 'Appendix 1 Supporting research instruments and data' : 'Lampiran 1 Instrumen dan data pendukung penelitian',
-          { sizePt: 12 },
-        ),
-      ],
-    }),
-    majorHeading(isEn ? 'BIOGRAPHY' : 'RIWAYAT HIDUP', true),
-    ...data.biography
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .map((p) => bodyParagraph(p, spacingSpec.lineValue, true)),
-  );
+async function finalizeDocFromBlocks(blocks: DocBlock[], ctx: BlockBuildContext): Promise<Blob> {
+  const marginSpec = PPTA_SPECS.margins[ctx.data.marginMode];
+  const sections = composeBlocksIntoSections(blocks, ctx);
+  const illusRomanEst = estimateIllustrationListsRoman(blocks);
 
   const doc = new Document({
     creator: 'IPB Auto PPTA 2026',
-    title: primaryTitle,
+    title: ctx.primaryTitle,
     features: { updateFields: true },
     evenAndOddHeaderAndFooters: marginSpec.mirror,
     styles: {
@@ -1824,126 +1065,149 @@ export async function generatePptaTemplateDocx(data: PptaTemplateData): Promise<
             color: '000000',
           },
           paragraph: {
-            spacing: { line: spacingSpec.lineValue, before: 0, after: 0 },
+            spacing: { line: ctx.lineVal, before: 0, after: 0 },
+            widowControl: true,
+          },
+        },
+        heading1: {
+          run: {
+            font: FONT,
+            size: ptToHalfPoints(14),
+            bold: true,
+            color: '000000',
+          },
+          paragraph: {
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            keepLines: true,
+            spacing: { before: 0, after: 480, line: 240 },
+          },
+        },
+        heading2: {
+          run: {
+            font: FONT,
+            size: ptToHalfPoints(12),
+            bold: true,
+            color: '000000',
+          },
+          paragraph: {
+            alignment: AlignmentType.LEFT,
+            keepNext: true,
+            keepLines: true,
+            spacing: { before: 480, after: 240, line: ctx.lineVal },
+          },
+        },
+        heading3: {
+          run: {
+            font: FONT,
+            size: ptToHalfPoints(12),
+            bold: true,
+            color: '000000',
+          },
+          paragraph: {
+            alignment: AlignmentType.LEFT,
+            keepNext: true,
+            keepLines: true,
+            spacing: { before: 240, after: 120, line: ctx.lineVal },
           },
         },
       },
     },
-    sections: [
-      {
-        properties: {
-          page: { size: pageSize, margin: pageMargins },
-        },
-        children: section1Children,
-      },
-      {
-        properties: {
-          type: SectionType.NEXT_PAGE,
-          page: {
-            size: pageSize,
-            margin: pageMargins,
-            pageNumbers: { start: 1, formatType: NumberFormat.LOWER_ROMAN },
-          },
-        },
-        headers: {
-          default: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    children: [PageNumber.CURRENT],
-                    font: FONT,
-                    size: ptToHalfPoints(12),
-                    color: '000000',
-                  }),
-                ],
-              }),
-            ],
-          }),
-          even: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.LEFT,
-                children: [
-                  new TextRun({
-                    children: [PageNumber.CURRENT],
-                    font: FONT,
-                    size: ptToHalfPoints(12),
-                    color: '000000',
-                  }),
-                ],
-              }),
-            ],
-          }),
-        },
-        children: section2Children,
-      },
-      {
-        properties: {
-          type: SectionType.NEXT_PAGE,
-          titlePage: true,
-          page: {
-            size: pageSize,
-            margin: pageMargins,
-            pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL },
-          },
-        },
-        headers: {
-          default: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    children: [PageNumber.CURRENT],
-                    font: FONT,
-                    size: ptToHalfPoints(12),
-                    color: '000000',
-                  }),
-                ],
-              }),
-            ],
-          }),
-          even: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.LEFT,
-                children: [
-                  new TextRun({
-                    children: [PageNumber.CURRENT],
-                    font: FONT,
-                    size: ptToHalfPoints(12),
-                    color: '000000',
-                  }),
-                ],
-              }),
-            ],
-          }),
-          first: new Header({ children: [] }),
-        },
-        children: section3Children,
-      },
-    ],
+    sections,
   });
 
-  // Inject <w:mirrorMargins/> into settings.xml when mirror mode is active (exact PPTA 2026!)
+  // Post-process generated .docx XML:
+  // 1. Inject <w:mirrorMargins/> into settings.xml when mirror mode is active (exact PPTA 2026)
+  // 2. Clean TOC inside <w:sdt>: use leader="none" (PPTA 2026 uses NO dot leaders) and populate
+  //    cached page numbers on PAGEREF fields so browser preview shows clean right-aligned page numbers
+  //    before Microsoft Word auto-refreshes them on open.
   let ab = await (await Packer.toBlob(doc)).arrayBuffer();
+  const z = await JSZip.loadAsync(ab);
+  let zipDirty = false;
+
   if (marginSpec.mirror) {
-    const z = await JSZip.loadAsync(ab);
     const sf = z.file('word/settings.xml');
     if (sf) {
       const sXml = await sf.async('string');
       if (!/<w:mirrorMargins/.test(sXml)) {
         z.file('word/settings.xml', sXml.replace('</w:settings>', '<w:mirrorMargins/></w:settings>'));
-        ab = await z.generateAsync({ type: 'arraybuffer' });
+        zipDirty = true;
       }
     }
+  }
+
+  const df = z.file('word/document.xml');
+  if (df) {
+    const dXml = await df.async('string');
+    const updatedDXml = dXml.replace(/<w:sdt>[\s\S]*?<\/w:sdt>/, (sdtBlock) => {
+      let bodyPageEst = 1;
+      let seenFirstChapter = false;
+      return sdtBlock
+        .replace(/w:leader="dot"/g, 'w:leader="none"')
+        .replace(
+          /(<w:hyperlink[^>]*>)([\s\S]*?)(<w:fldChar w:fldCharType="separate"\s*\/>)(<w:fldChar w:fldCharType="end"\s*\/>)/g,
+          (_m, openHl: string, mid: string, sep: string, end: string) => {
+            const plain = mid.replace(/<[^>]+>/g, '').trim();
+            let est = '1';
+            if (/^(?:DAFTAR\s+(?:TABEL|GAMBAR|LAMPIRAN)|LIST\s+OF\s+)/i.test(plain)) {
+              est = illusRomanEst;
+            } else {
+              if (
+                /^(?:[IVX]+\s+|DAFTAR\s+PUSTAKA|REFERENCES|LAMPIRAN|APPENDICES|RIWAYAT\s+HIDUP|BIOGRAPHY)/i.test(
+                  plain,
+                )
+              ) {
+                if (seenFirstChapter) bodyPageEst++;
+                seenFirstChapter = true;
+              }
+              est = String(bodyPageEst);
+            }
+            return `${openHl}${mid}${sep}<w:t>${est}</w:t>${end}`;
+          },
+        );
+    });
+    if (updatedDXml !== dXml) {
+      z.file('word/document.xml', updatedDXml);
+      zipDirty = true;
+    }
+  }
+
+  if (zipDirty) {
+    ab = await z.generateAsync({ type: 'arraybuffer' });
   }
 
   return new Blob([ab], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
+}
+
+export async function generatePptaTemplateDocx(rawData: PptaTemplateData): Promise<Blob> {
+  const ctx = await buildBlockContext(rawData);
+  const blocks = assembleBlocksForTemplate(ctx);
+  return finalizeDocFromBlocks(blocks, ctx);
+}
+
+/**
+ * Modular standalone export: generates a single chapter as a compliant PPTA 2026 .docx.
+ */
+export async function generateSingleChapterDocx(
+  rawData: PptaTemplateData,
+  chapterId: string,
+): Promise<Blob> {
+  const ctx = await buildBlockContext(rawData);
+  const idx = ctx.data.chapters.findIndex((c) => c.id === chapterId);
+  if (idx < 0) {
+    throw new Error(`Chapter not found: ${chapterId}`);
+  }
+  const ch = ctx.data.chapters[idx];
+  const matchingTables = (ctx.data.tables || []).filter((tbl) => {
+    const key = `${ch.id} ${ch.title}`.toLowerCase();
+    if (tbl.targetChapterHint === 'pendahuluan') return /pendahuluan|introduction/.test(key);
+    if (tbl.targetChapterHint === 'metode') return /metode|method/.test(key);
+    return /hasil|result|deskripsi|description|kasus|case|topik|topic/.test(key);
+  });
+  const block = buildChapterBlock(ctx, ch, 0, matchingTables);
+  return finalizeDocFromBlocks([block], ctx);
 }
 
 /**

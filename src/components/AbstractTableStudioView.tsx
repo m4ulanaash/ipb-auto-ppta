@@ -33,6 +33,7 @@ import { DocumentLanguage, countWords, sortKeywordsAlphabetically } from '../eng
 import { translateAbstractBundle } from '../engine/translator';
 
 interface AbstractTableStudioViewProps {
+  forcedMode?: 'abstract' | 'table';
   onApplyAbstractToTemplate?: (payload: {
     titleId?: string;
     titleEn?: string;
@@ -45,28 +46,44 @@ interface AbstractTableStudioViewProps {
   }) => void;
 }
 
+const BLANK_ABSTRACT_FIELDS: AbstractBuilderFields = {
+  language: 'id',
+  authorName: '',
+  title: '',
+  supervisors: '',
+  background: '',
+  objective: '',
+  method: '',
+  results: '',
+  implication: '',
+};
+
+const SAMPLE_ABSTRACT_FIELDS: AbstractBuilderFields = {
+  language: 'id',
+  authorName: 'Nadia Kusuma Wardani',
+  title: 'Pengaruh Dosis Pupuk Organik Cair Limbah Ikan terhadap Pertumbuhan Selada Hidroponik',
+  supervisors: 'Prof. Dr. Ir. Sandra Arifin Aziz, M.S. dan Dr. Ir. Ahmad Junaedi, M.Si.',
+  background:
+    'Ketergantungan budidaya selada hidroponik terhadap nutrisi sintetis AB-mix meningkatkan biaya produksi usaha skala kecil',
+  objective:
+    'Penelitian ini bertujuan menganalisis pengaruh penambahan pupuk organik cair limbah ikan terhadap pertumbuhan vegetatif dan bobot panen selada hidroponik',
+  method:
+    'Percobaan menggunakan rancangan acak lengkap lima taraf dosis dengan empat ulangan pada sistem hidroponik rakit apung selama 35 hari',
+  results:
+    'Penambahan dosis 15 mL/L meningkatkan indeks klorofil daun dan menghasilkan bobot segar tertinggi sekaligus menurunkan biaya nutrisi sebesar 27%',
+  implication:
+    'Pemanfaatan limbah ikan sebagai pupuk organik cair berpotensi menjadi alternatif nutrisi hidroponik yang ekonomis dan berkelanjutan',
+};
+
 export const AbstractTableStudioView: React.FC<AbstractTableStudioViewProps> = ({
+  forcedMode,
   onApplyAbstractToTemplate,
 }) => {
-  const [mode, setMode] = useState<'abstract' | 'table'>('abstract');
+  const [internalMode, setInternalMode] = useState<'abstract' | 'table'>(forcedMode || 'abstract');
+  const mode = forcedMode || internalMode;
 
   // ================= ABSTRACT & KEYWORD GENERATOR STATE =================
-  const [absFields, setAbsFields] = useState<AbstractBuilderFields>({
-    language: 'id',
-    authorName: 'Maulana Syarif Hidayatullah',
-    title: 'Sistem Validasi Otomatis Format Tugas Akhir Berbasis PPTA IPB University',
-    supervisors: 'Dr. Ir. Ahmad Wijaya, M.Kom. dan Dr. Siti Rahmawati, S.Kom., M.Sc.',
-    background:
-      'Penyusunan tugas akhir mahasiswa IPB University menuntut kepatuhan ketat terhadap Pedoman Penyajian Tugas Akhir (PPTA) edisi 2026, namun pengecekan format secara manual memakan waktu dan rentan kesalahan',
-    objective:
-      'Penelitian ini bertujuan mengembangkan sistem otomatisasi pemeriksaan kepatuhan dan pemformatan berkas Word (OOXML) secara lokal di peramban',
-    method:
-      'Metode yang diterapkan meliputi pemetaan aturan Suplemen 1 sampai 9 PPTA IPB ke dalam mesin validasi deterministik, pemformatan dokumen tanpa merusak objek tertanam, serta pengujian pada beragam sampel draf mahasiswa',
-    results:
-      'Hasil pengujian menunjukkan sistem mampu mendeteksi 16 parameter pelanggaran format secara presisi dan meningkatkan skor kepatuhan naskah secara otomatis dari rata-rata 10% menjadi di atas 95%',
-    implication:
-      'Sistem ini berimplikasi mempercepat proses penyiapan naskah tugas akhir yang rapi serta mendukung standar repositori digital IPB University',
-  });
+  const [absFields, setAbsFields] = useState<AbstractBuilderFields>(BLANK_ABSTRACT_FIELDS);
   const [customKeywords, setCustomKeywords] = useState<string>('');
   const [translatedTitle, setTranslatedTitle] = useState<string>('');
   const [translatedAbstract, setTranslatedAbstract] = useState<string>('');
@@ -114,8 +131,21 @@ export const AbstractTableStudioView: React.FC<AbstractTableStudioViewProps> = (
     }
   };
 
-  // ================= TABLE GENERATOR (SUPLEMEN 5) STATE =================
-  const [tableSpec, setTableSpec] = useState<PptaTableSpec>(() => PPTA_TABLE_PRESETS.statistik);
+  // ================= TABLE GENERATOR STATE =================
+  const [tableSpec, setTableSpec] = useState<PptaTableSpec>({
+    language: 'id',
+    tableNumber: '1',
+    caption: '',
+    headers: ['Kolom 1', 'Kolom 2', 'Kolom 3'],
+    alignments: ['left', 'right', 'right'],
+    rows: [
+      ['', '', ''],
+      ['', '', ''],
+    ],
+    sourceNote: '',
+    footnotes: [''],
+    fontSizePt: 10,
+  });
   const [copiedTable, setCopiedTable] = useState(false);
 
   const [pasteBoxOpen, setPasteBoxOpen] = useState(false);
@@ -383,60 +413,95 @@ ${notesHtml.join('\n')}
 
   return (
     <div className="space-y-5">
-      {/* Compact Segmented Mode Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl bg-slate-100/90 p-1">
-          <button
-            type="button"
-            onClick={() => setMode('abstract')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
-              mode === 'abstract'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            Abstrak &amp; Auto-Translate
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('table')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
-              mode === 'table'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Table2 className="h-3.5 w-3.5" />
-            Tabel Terbuka (Suplemen 5)
-          </button>
+      {/* Compact Segmented Mode Bar (hidden when embedded in ToolsHubView) */}
+      {!forcedMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="inline-flex rounded-xl bg-slate-100/90 p-1">
+            <button
+              type="button"
+              onClick={() => setInternalMode('abstract')}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
+                mode === 'abstract'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Penyusun Abstrak
+            </button>
+            <button
+              type="button"
+              onClick={() => setInternalMode('table')}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
+                mode === 'table'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              Penyusun Tabel
+            </button>
+          </div>
+          {mode === 'abstract' && (
+            <button
+              type="button"
+              onClick={() => setAbsFields(SAMPLE_ABSTRACT_FIELDS)}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Isi Contoh
+            </button>
+          )}
         </div>
-        <span className="text-[12px] text-slate-500">
-          {mode === 'abstract'
-            ? 'Maks. 200 kata • 5 komponen wajib • Keyword urut abjad'
-            : 'Three-line table tanpa garis vertikal • Siap salin ke Word'}
-        </span>
-      </div>
+      )}
 
-      {/* ================= MODE 1: ABSTRACT & AUTO-TRANSLATE ================= */}
+      {/* ================= MODE 1: ABSTRACT & TRANSLATE ================= */}
       {mode === 'abstract' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: 5-Component Guided Builder */}
-          <div className="space-y-3.5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F2B5B]">
-                Input 5 Komponen Wajib Abstrak PPTA 2026
+          <div className="space-y-3.5 rounded-2xl border border-[#1b1e23]/10 bg-white p-6 lg:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-bold text-slate-900">
+                Komponen Abstrak
               </h3>
-              <select
-                value={absFields.language}
-                onChange={(e) =>
-                  setAbsFields({ ...absFields, language: e.target.value as DocumentLanguage })
-                }
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold"
-              >
-                <option value="id">Sumber: Bahasa Indonesia</option>
-                <option value="en">Source: English</option>
-              </select>
+              <div className="flex items-center gap-2">
+                <select
+                  value={absFields.language}
+                  onChange={(e) =>
+                    setAbsFields({ ...absFields, language: e.target.value as DocumentLanguage })
+                  }
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold"
+                >
+                  <option value="id">Sumber: Bahasa Indonesia</option>
+                  <option value="en">Source: English</option>
+                </select>
+                {forcedMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAbsFields(SAMPLE_ABSTRACT_FIELDS)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      Isi Contoh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAbsFields(BLANK_ABSTRACT_FIELDS);
+                        setCustomKeywords('');
+                        setTranslatedTitle('');
+                        setTranslatedAbstract('');
+                        setTranslatedKeywords([]);
+                        setTranslatedHighlights([]);
+                      }}
+                      className="rounded-lg border border-rose-200/80 bg-rose-50/40 p-1.5 text-rose-700 transition hover:bg-rose-50"
+                      title="Kosongkan semua"
+                      aria-label="Kosongkan semua"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -544,17 +609,19 @@ ${notesHtml.join('\n')}
             </div>
           </div>
 
-          {/* Right: Live Bilingual Abstract + Auto-Translate + Highlights */}
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-6">
+          {/* Right: Live Bilingual Abstract + Translate + Highlights */}
+          <div className="space-y-4 rounded-2xl border border-[#1b1e23]/10 bg-white p-6 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                Hasil Abstrak, Auto-Translate &amp; Sorotan
+              <h3 className="text-[15px] font-bold text-slate-900">
+                Pratinjau &amp; Terjemahan
               </h3>
               <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  generatedAbs.isWithin200Limit
-                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                    : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                className={`rounded-lg px-2.5 py-1 text-[11.5px] font-bold tabular-nums ${
+                  generatedAbs.wordCount === 0
+                    ? 'bg-slate-100 text-slate-500'
+                    : generatedAbs.isWithin200Limit
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'bg-rose-50 text-rose-700'
                 }`}
               >
                 {generatedAbs.wordCount} / 200 kata
@@ -573,39 +640,53 @@ ${notesHtml.join('\n')}
             )}
 
             {/* Primary Language Abstract Box */}
-            <div className="font-ppta rounded-xl border border-slate-200 bg-white p-5 text-[13px] leading-snug text-slate-900 shadow-inner">
-              <div className="text-center text-[14px] font-bold uppercase">
-                {absFields.language === 'en' ? 'ABSTRACT' : 'ABSTRAK'}
-              </div>
-              <p className="mt-2.5 text-justify">
-                <strong>{absFields.authorName.toUpperCase()}.</strong> {absFields.title}.{' '}
-                {absFields.language === 'en' ? 'Supervised by' : 'Dibimbing oleh'}{' '}
-                {absFields.supervisors.replace(/\.+$/, '')}.
-              </p>
-              <p className="mt-2.5 indent-8 text-justify">{generatedAbs.paragraph}</p>
-              <p className="mt-2.5 text-left">
-                <strong>{absFields.language === 'en' ? 'Keywords:' : 'Kata kunci:'}</strong>{' '}
-                {activeKeywords.join(', ')}
-              </p>
-            </div>
-
-            {/* 1-Click Auto-Translate Panel */}
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                    <Languages className="h-4 w-4 text-indigo-700" />
-                    Auto-Translate {absFields.language === 'id' ? 'Indonesia → English (Italic)' : 'English → Indonesia (Italic)'}
+            {generatedAbs.wordCount > 0 ? (
+              <div className="rounded-xl bg-[#ebf0f7] p-4">
+                <div className="folio-sheet font-ppta rounded-lg p-5 text-[13.5px] leading-snug text-[#1b1e23]">
+                  <div className="text-center text-[14px] font-bold uppercase">
+                    {absFields.language === 'en' ? 'ABSTRACT' : 'ABSTRAK'}
                   </div>
-                  <p className="text-[11px] text-indigo-900/75">
-                    Menerjemahkan Judul, Abstrak, Kata Kunci (urut abjad ulang), &amp; Sorotan sekaligus.
-                  </p>
+                  {(absFields.authorName.trim() || absFields.title.trim()) && (
+                    <p className="mt-2.5 text-justify">
+                      {absFields.authorName.trim() && (
+                        <strong>{absFields.authorName.toUpperCase()}. </strong>
+                      )}
+                      {absFields.title.trim() && <>{absFields.title}. </>}
+                      {absFields.supervisors.trim() && (
+                        <>
+                          {absFields.language === 'en' ? 'Supervised by' : 'Dibimbing oleh'}{' '}
+                          {absFields.supervisors.replace(/\.+$/, '')}.
+                        </>
+                      )}
+                    </p>
+                  )}
+                  <p className="mt-2.5 indent-8 text-justify">{generatedAbs.paragraph}</p>
+                  {activeKeywords.length > 0 && (
+                    <p className="mt-2.5 text-left">
+                      <strong>{absFields.language === 'en' ? 'Keywords:' : 'Kata kunci:'}</strong>{' '}
+                      {activeKeywords.join(', ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-5 py-10 text-center text-[13px] text-slate-500">
+                Isi komponen di sebelah kiri atau klik <strong>Isi Contoh</strong> untuk melihat pratinjau abstrak.
+              </div>
+            )}
+
+            {/* Translate Panel */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-slate-800">
+                  <Languages className="h-4 w-4 text-[#0B2545]" />
+                  Terjemahan {absFields.language === 'id' ? 'Indonesia ke Inggris' : 'Inggris ke Indonesia'}
                 </div>
                 <button
                   type="button"
                   onClick={handleAutoTranslate}
-                  disabled={translating}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-800 disabled:opacity-50"
+                  disabled={translating || generatedAbs.wordCount === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#0B5D56] disabled:opacity-40"
                 >
                   {translating ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -614,7 +695,7 @@ ${notesHtml.join('\n')}
                   )}
                   {translating
                     ? 'Menerjemahkan...'
-                    : `Auto-Translate ke ${targetLang === 'en' ? 'English' : 'Indonesia'}`}
+                    : `Terjemahkan ke ${targetLang === 'en' ? 'Inggris' : 'Indonesia'}`}
                 </button>
               </div>
 
@@ -623,55 +704,54 @@ ${notesHtml.join('\n')}
               )}
 
               {translatedAbstract && (
-                <div className="font-ppta mt-3 rounded-lg border border-indigo-200 bg-white p-4 text-[12.5px] italic leading-snug text-slate-900">
+                <div className="font-ppta mt-3 rounded-xl border border-slate-200 bg-white p-4 text-[13px] italic leading-snug text-slate-900">
                   <div className="flex items-center justify-between not-italic">
-                    <span className="font-sans text-[10px] font-bold uppercase text-indigo-700">
-                      {targetLang === 'en' ? 'ABSTRACT (Auto-Italic PPTA 2026)' : 'ABSTRAK (Auto-Italic PPTA 2026)'}
+                    <span className="font-sans text-[11px] font-bold uppercase text-slate-500">
+                      {targetLang === 'en' ? 'ABSTRACT' : 'ABSTRAK'}
                     </span>
-                    <span className="font-sans text-[10px] font-bold text-emerald-700">
-                      {countWords(translatedAbstract)} / 200 {targetLang === 'en' ? 'words' : 'kata'}
+                    <span className="font-sans text-[11px] font-semibold text-teal-800 tabular-nums">
+                      {countWords(translatedAbstract)} / 200 {targetLang === 'en' ? 'kata' : 'kata'}
                     </span>
                   </div>
-                  <p className="mt-2 text-justify">
-                    <strong>{absFields.authorName.toUpperCase()}.</strong> {translatedTitle}.{' '}
-                    {targetLang === 'en' ? 'Supervised by' : 'Dibimbing oleh'}{' '}
-                    {absFields.supervisors.replace(/\.+$/, '')}.
-                  </p>
                   <textarea
                     rows={4}
                     value={translatedAbstract}
                     onChange={(e) => setTranslatedAbstract(e.target.value)}
-                    className="mt-2 w-full rounded border border-indigo-100 bg-indigo-50/20 p-2 text-[12.5px] italic leading-snug text-slate-900 focus:border-indigo-400 focus:outline-none"
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50/40 p-2.5 text-[13px] italic leading-snug text-slate-900 focus:border-[#0B2545] focus:bg-white focus:outline-none"
                   />
-                  <p className="mt-2 text-left">
-                    <strong>{targetLang === 'en' ? 'Keywords:' : 'Kata kunci:'}</strong>{' '}
-                    {translatedKeywords.join(', ')}
-                  </p>
+                  {translatedKeywords.length > 0 && (
+                    <p className="mt-2 text-left">
+                      <strong>{targetLang === 'en' ? 'Keywords:' : 'Kata kunci:'}</strong>{' '}
+                      {translatedKeywords.join(', ')}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Auto-Generated Sorotan / Highlights */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#0F2B5B]">
-                Auto-Sorotan / Highlights (≤100 Karakter/Poin)
+            {/* Auto-Generated Sorotan */}
+            {generatedAbs.highlights.length > 0 && (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
+                <div className="text-[12px] font-bold text-slate-800">
+                  Ringkasan Poin Sorotan (Opsional)
+                </div>
+                <ul className="mt-2 space-y-1.5 text-[12.5px] text-slate-700">
+                  {generatedAbs.highlights.map((h, i) => (
+                    <li key={i} className="flex items-start justify-between gap-2">
+                      <span>• {h}</span>
+                      <span className="shrink-0 text-[11px] font-semibold text-slate-400 tabular-nums">
+                        {h.length}/100
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-2 space-y-1 text-xs text-slate-800">
-                {generatedAbs.highlights.map((h, i) => (
-                  <li key={i} className="flex items-start justify-between gap-2">
-                    <span>• {h}</span>
-                    <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                      {h.length}/100
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            )}
 
             {appliedToTpl && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+              <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800">
                 <Check className="h-4 w-4 shrink-0" />
-                Abstrak, Kata Kunci &amp; Sorotan {translatedAbstract ? '(ID + EN sekaligus!)' : ''} sudah masuk ke tab 14 Templat PPTA!
+                Sudah dikirim ke menu Buat Baru.
               </div>
             )}
 
@@ -680,63 +760,93 @@ ${notesHtml.join('\n')}
               <button
                 type="button"
                 onClick={handleCopyAbstract}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                disabled={generatedAbs.wordCount === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
               >
-                {copiedAbs ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedAbs ? 'Disalin!' : 'Salin Teks'}
+                {copiedAbs ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedAbs ? 'Tersalin' : 'Salin Teks'}
               </button>
               <button
                 type="button"
                 onClick={handleApplyToTemplate}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D7A5F] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#09614B]"
+                disabled={generatedAbs.wordCount === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2.5 text-[12.5px] font-semibold text-white hover:bg-[#0B5D56] disabled:opacity-40"
               >
                 {appliedToTpl ? <Check className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
-                {translatedAbstract ? 'Kirim ID + EN ke Template .docx' : 'Kirim ke Template .docx'}
+                Kirim ke Buat Baru
               </button>
               <button
                 type="button"
                 onClick={handleDownloadAbstractDocx}
-                disabled={downloadingAbs}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2B5B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#173B7A] disabled:opacity-50"
+                disabled={downloadingAbs || generatedAbs.wordCount === 0}
+                className="ts-button px-4 py-2.5 text-[12.5px]"
               >
                 {downloadingAbs ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                Download .docx Abstrak
+                Unduh Word (.docx)
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= MODE 2: SUPPLEMENT 5 TABLE -> DIRECT INTO .DOCX ================= */}
+      {/* ================= MODE 2: TABLE EDITOR & PREVIEW ================= */}
       {mode === 'table' && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           {/* Left: Table Editor */}
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm xl:col-span-7">
+          <div className="space-y-4 rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F2B5B]">
-                Editor Tabel Terbuka (Three-Line Table — Suplemen 5)
+              <h3 className="text-[15px] font-bold text-slate-900">
+                Data Tabel
               </h3>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setPasteBoxOpen(!pasteBoxOpen)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
-                  Paste dari Excel / CSV
+                  Tempel dari Excel / CSV
                 </button>
                 <select
                   onChange={(e) => {
                     const preset = PPTA_TABLE_PRESETS[e.target.value];
                     if (preset) setTableSpec(preset);
+                    e.target.value = '';
                   }}
-                  defaultValue="statistik"
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
+                  defaultValue=""
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[12px] font-semibold text-slate-700"
                 >
-                  <option value="statistik">Contoh: Tabel Biologi/Statistik</option>
-                  <option value="evaluasi_sistem">Contoh: Evaluasi Model AI/ML</option>
-                  <option value="ekonomi">Contoh: Data Ekonomi/Ekspor</option>
+                  <option value="" disabled>
+                    Isi Contoh...
+                  </option>
+                  <option value="statistik">Contoh: Statistik</option>
+                  <option value="evaluasi_sistem">Contoh: Evaluasi Model</option>
+                  <option value="ekonomi">Contoh: Data Ekonomi</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTableSpec({
+                      language: 'id',
+                      tableNumber: '1',
+                      caption: '',
+                      headers: ['Kolom 1', 'Kolom 2', 'Kolom 3'],
+                      alignments: ['left', 'right', 'right'],
+                      rows: [
+                        ['', '', ''],
+                        ['', '', ''],
+                      ],
+                      sourceNote: '',
+                      footnotes: [''],
+                      fontSizePt: 10,
+                    })
+                  }
+                  className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-2 text-rose-700 transition hover:bg-rose-50"
+                  title="Kosongkan semua"
+                  aria-label="Kosongkan semua"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
 
@@ -773,9 +883,9 @@ ${notesHtml.join('\n')}
             )}
 
             {/* Caption & Table Settings */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
               <div className="sm:col-span-2">
-                <label className="text-[11px] font-semibold text-slate-600">Bahasa</label>
+                <label className="block text-[11.5px] font-semibold text-slate-600">Bahasa</label>
                 <select
                   value={tableSpec.language}
                   onChange={(e) =>
@@ -788,7 +898,7 @@ ${notesHtml.join('\n')}
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="text-[11px] font-semibold text-slate-600">Nomor</label>
+                <label className="block text-[11.5px] font-semibold text-slate-600">Nomor</label>
                 <input
                   type="text"
                   value={tableSpec.tableNumber}
@@ -797,18 +907,19 @@ ${notesHtml.join('\n')}
                 />
               </div>
               <div className="sm:col-span-6">
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Judul Tabel (Frasa ringkas, otomatis tanpa titik di akhir)
+                <label className="block text-[11.5px] font-semibold text-slate-600">
+                  Judul Tabel
                 </label>
                 <input
                   type="text"
                   value={tableSpec.caption}
                   onChange={(e) => setTableSpec({ ...tableSpec, caption: e.target.value })}
+                  placeholder="Frasa ringkas tanpa titik di akhir"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-[11px] font-semibold text-slate-600">Font Isi</label>
+                <label className="block text-[11.5px] font-semibold text-slate-600">Font Isi</label>
                 <select
                   value={tableSpec.fontSizePt}
                   onChange={(e) =>
@@ -910,59 +1021,77 @@ ${notesHtml.join('\n')}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+            <div className="space-y-3 border-t border-slate-100 pt-3">
               <div>
-                <label className="text-[11px] font-semibold text-slate-700">
-                  Sumber Tabel (sebelum catatan kaki lain)
+                <label className="block text-[11.5px] font-semibold text-slate-700">
+                  Sumber Tabel
                 </label>
                 <input
                   type="text"
                   value={tableSpec.sourceNote}
                   onChange={(e) => setTableSpec({ ...tableSpec, sourceNote: e.target.value })}
+                  placeholder="Contoh: Data primer (2026)"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
                 />
               </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-700">
-                  Catatan Kaki / Keterangan (TNR 10 pt)
-                </label>
-                <input
-                  type="text"
-                  value={tableSpec.footnotes[0] || ''}
-                  onChange={(e) => setTableSpec({ ...tableSpec, footnotes: [e.target.value] })}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-                />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11.5px] font-semibold text-slate-700">
+                    Catatan Kaki
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTableSpec({ ...tableSpec, footnotes: [...tableSpec.footnotes, ''] })
+                    }
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0B2545] hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Tambah catatan
+                  </button>
+                </div>
+                {tableSpec.footnotes.map((fn, fi) => (
+                  <div key={fi} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={fn}
+                      onChange={(e) => {
+                        const next = [...tableSpec.footnotes];
+                        next[fi] = e.target.value;
+                        setTableSpec({ ...tableSpec, footnotes: next });
+                      }}
+                      placeholder={`Keterangan catatan kaki ${fi + 1}`}
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+                    />
+                    {tableSpec.footnotes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTableSpec({
+                            ...tableSpec,
+                            footnotes: tableSpec.footnotes.filter((_, idx) => idx !== fi),
+                          })
+                        }
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Hapus catatan"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Right: Clean Supplement 5 Open-Table Preview + Direct Copy to Word/Docs + Download .docx */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm xl:col-span-5">
+          {/* Right: Open-Table Preview + Direct Copy to Word/Docs + Download .docx */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-5">
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Live Preview Tabel PPTA (Suplemen 5)
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleCopyTableRich}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D7A5F] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#09614B]"
-                >
-                  {copiedTable ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      Tersalin! Tinggal Paste
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Salin Tabel (Word / Docs)
-                    </>
-                  )}
-                </button>
-              </div>
+              <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1b1e23]">
+                Pratinjau Tabel
+              </h3>
 
-              <div className="font-ppta mt-4 select-text rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-inner">
+              <div className="mt-4 rounded-xl bg-[#ebf0f7] p-4">
+                <div className="font-ppta select-text rounded-lg border border-[#1b1e23]/10 bg-white p-5 text-[#1b1e23] shadow-[0_1px_3px_rgba(11,37,69,0.06)]">
                 <p className="mb-2 text-center text-[13px] leading-snug">
                   {labelPrefix} {tableSpec.tableNumber.replace(/[.:]+$/, '') || '1'}&nbsp;&nbsp;
                   {cleanCaptionPreview}
@@ -1013,18 +1142,16 @@ ${notesHtml.join('\n')}
                   )}
                   {tableSpec.footnotes
                     .filter((f) => f.trim())
-                    .map((fn, idx) => (
-                      <p key={idx}>
-                        <sup>{tableSpec.sourceNote.trim() ? 'b' : 'a'}</sup> {fn}
-                      </p>
-                    ))}
+                    .map((fn, idx) => {
+                      const letter = 'abcdefghij'[idx + (tableSpec.sourceNote.trim() ? 1 : 0)] || '*';
+                      return (
+                        <p key={idx}>
+                          <sup>{letter}</sup> {fn}
+                        </p>
+                      );
+                    })}
                 </div>
-              </div>
-
-              <div className="mt-4 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-                <strong>Aturan Suplemen 5 otomatis diterapkan:</strong>
-                <br />• Hanya 3 garis horizontal (atas 1 pt, bawah judul kolom 0,5 pt, dasar 1 pt) — <strong>tanpa garis vertikal</strong>.
-                <br />• Klik <strong>Salin Tabel</strong> (atau blok langsung dari preview) lalu <code>Ctrl+V</code> di Microsoft Word / Google Docs — garis &amp; format Times New Roman tetap rapi!
+                </div>
               </div>
             </div>
 
@@ -1032,17 +1159,17 @@ ${notesHtml.join('\n')}
               <button
                 type="button"
                 onClick={handleCopyTableRich}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#0B5D56]"
+                className="ts-button ts-button-teal w-full px-5 py-2.5 text-[13px]"
               >
                 {copiedTable ? (
                   <>
                     <Check className="h-4 w-4" />
-                    Tabel Tersalin — Tinggal Ctrl+V di Word / Google Docs!
+                    Tersalin
                   </>
                 ) : (
                   <>
                     <Copy className="h-4 w-4" />
-                    Salin Tabel Langsung dari Preview
+                    Salin Tabel
                   </>
                 )}
               </button>
@@ -1050,14 +1177,14 @@ ${notesHtml.join('\n')}
                 type="button"
                 onClick={handleDownloadTableDocx}
                 disabled={downloadingTbl}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B2545] px-5 py-2.5 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#133866] disabled:opacity-50"
+                className="ts-button w-full px-5 py-2.5 text-[13px]"
               >
                 {downloadingTbl ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
-                Download .docx Tabel Suplemen 5
+                Unduh Word (.docx)
               </button>
             </div>
           </div>

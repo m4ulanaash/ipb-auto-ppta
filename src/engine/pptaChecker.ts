@@ -34,6 +34,14 @@ export type CheckCategory =
   | 'Bahasa Ilmiah & EYD V'
   | 'Sitasi & Ilustrasi';
 
+export interface IssueLocation {
+  checkId: string;
+  label: string;
+  textSnippet: string;
+  matchTerm?: string;
+  sectionIndex?: number;
+}
+
 export interface CheckItem {
   id: string;
   category: CheckCategory;
@@ -45,6 +53,7 @@ export interface CheckItem {
   recommendation: string;
   autoFixable: boolean;
   samples?: string[];
+  findings?: IssueLocation[];
 }
 
 export interface DocumentStats {
@@ -91,8 +100,14 @@ function getDefaultStyleInfo(stylesDoc: Document | null): {
   defaultFont: string | null;
   defaultSizePt: number | null;
   defaultLineVal: number | null;
+  styleSizeMap: Map<string, number>;
+  styleFontMap: Map<string, string>;
 } {
-  if (!stylesDoc) return { defaultFont: null, defaultSizePt: null, defaultLineVal: null };
+  const styleSizeMap = new Map<string, number>();
+  const styleFontMap = new Map<string, string>();
+  if (!stylesDoc) {
+    return { defaultFont: null, defaultSizePt: null, defaultLineVal: null, styleSizeMap, styleFontMap };
+  }
 
   let defaultFont: string | null = null;
   let defaultSizePt: number | null = null;
@@ -115,6 +130,21 @@ function getDefaultStyleInfo(stylesDoc: Document | null): {
   }
 
   const styles = getElementsByWName(stylesDoc, 'style');
+  for (const s of styles) {
+    const sid = (getWAttr(s, 'styleId') || '').toLowerCase();
+    const rPr = getDirectChildByLocalName(s, 'rPr');
+    if (sid && rPr) {
+      const rFonts = getDirectChildByLocalName(rPr, 'rFonts');
+      const f =
+        getWAttr(rFonts, 'ascii') ||
+        getWAttr(rFonts, 'hAnsi') ||
+        getWAttr(rFonts, 'cs');
+      if (f) styleFontMap.set(sid, f);
+      const sz = getDirectChildByLocalName(rPr, 'sz');
+      const szVal = getWAttr(sz, 'val');
+      if (szVal) styleSizeMap.set(sid, halfPointsToPt(Number(szVal)));
+    }
+  }
   const normalStyle = styles.find(
     (s) =>
       getWAttr(s, 'styleId')?.toLowerCase() === 'normal' ||
@@ -141,13 +171,16 @@ function getDefaultStyleInfo(stylesDoc: Document | null): {
     }
   }
 
-  return { defaultFont, defaultSizePt, defaultLineVal };
+  return { defaultFont, defaultSizePt, defaultLineVal, styleSizeMap, styleFontMap };
 }
 
 /**
  * Checks Supplement 4 rules (numerals, SI units, symbols, scientific nomenclature) on text.
  */
-export function detectSupplement4Violations(text: string): string[] {
+export function detectSupplement4Violations(
+  text: string,
+  lang: DocumentLanguage = 'id',
+): string[] {
   const issues: string[] = [];
 
   // 1. Missing space between number and SI unit (e.g., 100N, 50Hz, 25kg, 10cm, 500mL, 20kPa)
@@ -186,12 +219,14 @@ export function detectSupplement4Violations(text: string): string[] {
     }
   }
 
-  // 5. Four-digit integer with dot in prose (e.g., 3.764 instead of 3764, excluding dates/versions)
-  const fourDigitDot = text.match(/(?:^|\s)[1-9]\.\d{3}(?=\s|[.,;)]|$)/g);
-  if (fourDigitDot) {
-    for (const m of fourDigitDot) {
-      const cleaned = m.trim();
-      issues.push(`"${cleaned}" → bilangan 4 angka di teks tidak perlu titik pemisah ribuan (Suplemen 4)`);
+  // 5. Four-digit integer with dot in prose (Indonesian only; in English 1.250 is a 3-decimal number!)
+  if (lang === 'id') {
+    const fourDigitDot = text.match(/(?:^|\s)[1-9]\.\d{3}(?=\s|[.,;)]|$)/g);
+    if (fourDigitDot) {
+      for (const m of fourDigitDot) {
+        const cleaned = m.trim();
+        issues.push(`"${cleaned}" → bilangan 4 angka di teks tidak perlu titik pemisah ribuan (Suplemen 4)`);
+      }
     }
   }
 
@@ -348,6 +383,7 @@ export async function checkDocxCompliance(
   let marginChecked = 0;
   let lastMarginText = 'Tidak terdeteksi';
   const marginIssues: string[] = [];
+  const marginFindings: IssueLocation[] = [];
   let hasRomanNumFmt = false;
   let hasDecimalNumFmt = false;
 
@@ -362,10 +398,13 @@ export async function checkDocxCompliance(
         const wCm = twipsToCm(w);
         const hCm = twipsToCm(h);
         lastPaperText = `${wCm} × ${hCm} cm`;
-        const isA4 =
+        const isPortraitA4 =
           Math.abs(wCm - PPTA_SPECS.paper.widthCm) <= PPTA_SPECS.paper.toleranceCm &&
           Math.abs(hCm - PPTA_SPECS.paper.heightCm) <= PPTA_SPECS.paper.toleranceCm;
-        if (isA4) paperPassCount++;
+        const isLandscapeA4 =
+          Math.abs(wCm - PPTA_SPECS.paper.heightCm) <= PPTA_SPECS.paper.toleranceCm &&
+          Math.abs(hCm - PPTA_SPECS.paper.widthCm) <= PPTA_SPECS.paper.toleranceCm;
+        if (isPortraitA4 || isLandscapeA4) paperPassCount++;
       }
     }
 
@@ -375,19 +414,32 @@ export async function checkDocxCompliance(
       const top = twipsToCm(Number(getWAttr(pgMar, 'top') || 0));
       const bottom = twipsToCm(Number(getWAttr(pgMar, 'bottom') || 0));
       const left = twipsToCm(Number(getWAttr(pgMar, 'left') || 0));
+      const gutter = twipsToCm(Number(getWAttr(pgMar, 'gutter') || 0));
+      const effectiveLeft = Number((left + gutter).toFixed(2));
       const right = twipsToCm(Number(getWAttr(pgMar, 'right') || 0));
-      lastMarginText = `Atas ${top} | Bawah ${bottom} | Kiri/Dalam ${left} | Kanan/Luar ${right} cm`;
+      lastMarginText =
+        gutter > 0
+          ? `Atas ${top} | Bawah ${bottom} | Dalam ${effectiveLeft} (${left}+gutter ${gutter}) | Luar ${right} cm`
+          : `Atas ${top} | Bawah ${bottom} | Kiri/Dalam ${left} | Kanan/Luar ${right} cm`;
 
       const tol = 0.2;
       if (
         Math.abs(top - marginSpec.topCm) <= tol &&
         Math.abs(bottom - marginSpec.bottomCm) <= tol &&
-        Math.abs(left - marginSpec.leftCm) <= tol &&
+        Math.abs(effectiveLeft - marginSpec.leftCm) <= tol &&
         Math.abs(right - marginSpec.rightCm) <= tol
       ) {
         marginPassCount++;
       } else {
-        marginIssues.push(`Section ${i + 1}: T${top} B${bottom} L${left} R${right} cm`);
+        marginIssues.push(`Halaman/Bagian ${i + 1}: Atas ${top}, Bawah ${bottom}, Kiri ${effectiveLeft}, Kanan ${right} cm`);
+        if (marginFindings.length < 15) {
+          marginFindings.push({
+            checkId: 'margins',
+            sectionIndex: i,
+            label: `Margin bagian ${i + 1}: ${effectiveLeft}-${right}-${top}-${bottom} cm`,
+            textSnippet: '',
+          });
+        }
       }
     }
 
@@ -429,9 +481,10 @@ export async function checkDocxCompliance(
     samples: [
       ...marginIssues.slice(0, 3),
       ...(marginSpec.mirror && !mirrorMarginsEnabled
-        ? ['Pengaturan Mirror Margins (bolak-balik) belum aktif di settings.xml']
+        ? ['Pengaturan cetak bolak-balik (Mirror Margins) belum aktif']
         : []),
     ],
+    findings: marginFindings,
   });
 
   // 2. WALK ALL PARAGRAPHS
@@ -450,10 +503,20 @@ export async function checkDocxCompliance(
 
   const babPrefixViolations: string[] = [];
   const chapterSizeViolations: string[] = [];
+  const subheadingNumberViolations: string[] = [];
+  const level4HeadingViolations: string[] = [];
   const citationViolations: string[] = [];
   const captionViolations: string[] = [];
   const supplement4Violations: string[] = [];
   const eydViolations: string[] = [];
+  const findingsByCheck = new Map<string, IssueLocation[]>();
+  const addFinding = (f: IssueLocation) => {
+    const arr = findingsByCheck.get(f.checkId) || [];
+    if (arr.length < 25) {
+      arr.push(f);
+      findingsByCheck.set(f.checkId, arr);
+    }
+  };
   let nonItalicEtAlCount = 0;
   const extractedHeadings: string[] = [];
   const nonEmptyTexts: string[] = [];
@@ -535,9 +598,10 @@ export async function checkDocxCompliance(
     }
     if (
       !inTable &&
-      /^(?:CHAPTER\s+)?([IVX]{1,4})[\.\s]+(INTRODUCTION|LITERATURE\s+REVIEW|METHODS?|RESULTS?\s+AND\s+DISCUSSION.*|CONCLUSIONS?.*|GENERAL\s+DISCUSSION|GENERAL\s+CONCLUSIONS?.*|TOPIC\s+TITLE.*|SOFTWARE\s+DESCRIPTION|PHYSICAL\s+PROTOTYPE\s+DESCRIPTION|DESIGN\s+DESCRIPTION|BUSINESS\s+PLAN\s+DESCRIPTION|POLICY\s+BRIEF\s+DESCRIPTION|MULTIMEDIA\s+PRODUCT\s+DESCRIPTION|CASE\s+DESCRIPTION.*|DESKRIPSI\s+.*)$/i.test(
-        trimmed,
-      )
+      ((hasHeading1Style && Boolean(pPrForRole && getDirectChildByLocalName(pPrForRole, 'numPr'))) ||
+        /^(?:CHAPTER\s+)?([IVX]{1,4})[\.\s]+(INTRODUCTION|LITERATURE\s+REVIEW|METHODS?|RESULTS?\s+AND\s+DISCUSSION.*|CONCLUSIONS?.*|GENERAL\s+DISCUSSION|GENERAL\s+CONCLUSIONS?.*|TOPIC\s+TITLE.*|SOFTWARE\s+DESCRIPTION|PHYSICAL\s+PROTOTYPE\s+DESCRIPTION|DESIGN\s+DESCRIPTION|BUSINESS\s+PLAN\s+DESCRIPTION|POLICY\s+BRIEF\s+DESCRIPTION|MULTIMEDIA\s+PRODUCT\s+DESCRIPTION|CASE\s+DESCRIPTION.*|DESKRIPSI\s+.*)$/i.test(
+          trimmed,
+        ))
     ) {
       role = 'chapter_heading';
     }
@@ -563,11 +627,11 @@ export async function checkDocxCompliance(
       const isPrimaryAbs =
         options.language === 'id'
           ? /^(ABSTRAK|RINGKASAN)$/i.test(trimmed)
-          : /^ABSTRACT$/i.test(trimmed);
+          : /^(ABSTRACT|SUMMARY)$/i.test(trimmed);
       const isForeignAbs =
         options.language === 'id'
-          ? /^ABSTRACT$/i.test(trimmed)
-          : /^ABSTRAK$/i.test(trimmed);
+          ? /^(ABSTRACT|SUMMARY)$/i.test(trimmed)
+          : /^(ABSTRAK|RINGKASAN)$/i.test(trimmed);
 
       inAbstractPrimary = isPrimaryAbs;
       inAbstractForeign = isForeignAbs;
@@ -584,6 +648,10 @@ export async function checkDocxCompliance(
     } else if (trimmed) {
       if (/^(tim\s+penguji|examiner\s+panel|penguji\s+luar\s+komisi|disetujui\s+oleh|approved\s+by)/i.test(trimmed)) {
         inApproval = true;
+        inAbstractPrimary = false;
+        inAbstractForeign = false;
+        inHighlights = false;
+        inGraphicalAbstract = false;
       }
       if (inBibliography) {
         bibEntriesLines.push(trimmed);
@@ -601,7 +669,14 @@ export async function checkDocxCompliance(
           highlightPoints.push(trimmed);
         }
       }
-      if (inGraphicalAbstract && !graphicalAbstractTitleCandidate && trimmed.length >= 6 && trimmed.length <= 120) {
+      if (
+        inGraphicalAbstract &&
+        !inTable &&
+        !trimmed.startsWith('[') &&
+        !graphicalAbstractTitleCandidate &&
+        trimmed.length >= 6 &&
+        trimmed.length <= 120
+      ) {
         graphicalAbstractTitleCandidate = trimmed;
       }
     }
@@ -621,6 +696,8 @@ export async function checkDocxCompliance(
     // Collect run fonts, sizes, italics
     const runs = getElementsByWName(p, 'r');
     const paragraphRunSizes: number[] = [];
+    let paraForeignFont: string | null = null;
+    let paraWrongBodySize: number | null = null;
 
     for (const r of runs) {
       const rText = getElementsByWName(r, 't')
@@ -629,26 +706,56 @@ export async function checkDocxCompliance(
         .trim();
       if (!rText) continue;
 
+      const styleKey = styleId.toLowerCase();
+      const inheritedStyleFont =
+        styleDefaults.styleFontMap.get(styleKey) ||
+        styleDefaults.styleFontMap.get(`${styleKey}char`) ||
+        null;
+      const inheritedStyleSize =
+        styleDefaults.styleSizeMap.get(styleKey) ||
+        styleDefaults.styleSizeMap.get(`${styleKey}char`) ||
+        null;
+
       const rPr = getDirectChildByLocalName(r, 'rPr');
       const rFonts = rPr ? getDirectChildByLocalName(rPr, 'rFonts') : null;
       const fontName =
         getWAttr(rFonts, 'ascii') ||
         getWAttr(rFonts, 'hAnsi') ||
         getWAttr(rFonts, 'cs') ||
+        inheritedStyleFont ||
         styleDefaults.defaultFont ||
         'Calibri (default Word)';
       fontCounts.set(fontName, (fontCounts.get(fontName) || 0) + 1);
+      if (
+        !paraForeignFont &&
+        !fontName.toLowerCase().includes('times new roman') &&
+        !fontName.toLowerCase().includes('courier new') &&
+        !fontName.toLowerCase().includes('cambria math')
+      ) {
+        paraForeignFont = fontName;
+      }
 
       const sz = rPr ? getDirectChildByLocalName(rPr, 'sz') : null;
       const szVal = getWAttr(sz, 'val');
-      const pt = szVal ? halfPointsToPt(Number(szVal)) : styleDefaults.defaultSizePt || 11;
+      const pt = szVal
+        ? halfPointsToPt(Number(szVal))
+        : inheritedStyleSize || styleDefaults.defaultSizePt || 11;
       paragraphRunSizes.push(pt);
 
       if (role === 'body' && !inTable && !isMetaLineInSection) {
         bodySizeCounts.set(pt, (bodySizeCounts.get(pt) || 0) + 1);
+        if (paraWrongBodySize === null && Math.abs(pt - 12) > 0.5 && trimmed.length >= 25) {
+          paraWrongBodySize = pt;
+        }
       }
 
-      if (inAbstractForeign && trimmed.length >= 40 && !/dibimbing|supervised|keywords|kata\s+kunci/i.test(trimmed)) {
+      if (
+        inAbstractForeign &&
+        !inTable &&
+        !inApproval &&
+        trimmed.length >= 40 &&
+        !/dibimbing|supervised|keywords|kata\s+kunci/i.test(trimmed)
+      ) {
         abstractForeignTotalRuns++;
         const iEl = rPr ? getDirectChildByLocalName(rPr, 'i') : null;
         if (iEl && getWAttr(iEl, 'val') !== '0') {
@@ -657,11 +764,32 @@ export async function checkDocxCompliance(
       }
     }
 
+    if (paraForeignFont && !inTable && trimmed.length >= 8) {
+      addFinding({
+        checkId: 'font-family',
+        label: `Huruf ${paraForeignFont} (seharusnya Times New Roman)`,
+        textSnippet: trimmed.slice(0, 90),
+      });
+    }
+    if (paraWrongBodySize !== null) {
+      addFinding({
+        checkId: 'body-font-size',
+        label: `Ukuran huruf ${paraWrongBodySize} pt (seharusnya 12 pt)`,
+        textSnippet: trimmed.slice(0, 90),
+      });
+    }
+
     // Chapter heading checks
     if (role === 'chapter_heading' && !inTable) {
       chapterHeadingCount++;
       if (/^(BAB|CHAPTER)\s+/i.test(trimmed)) {
         babPrefixViolations.push(trimmed);
+        addFinding({
+          checkId: 'chapter-format',
+          label: 'Judul bab tidak perlu awalan BAB/CHAPTER',
+          textSnippet: trimmed.slice(0, 90),
+          matchTerm: trimmed.match(/^(?:BAB|CHAPTER)\b/i)?.[0],
+        });
       }
       const isUppercase = trimmed === trimmed.toUpperCase();
       const has14pt = paragraphRunSizes.some((pt) => Math.abs(pt - 14) <= 0.5);
@@ -671,6 +799,36 @@ export async function checkDocxCompliance(
         chapterSizeViolations.push(
           `"${trimmed}" (font ${paragraphRunSizes[0] ?? '?'}pt${!isUppercase ? ', belum KAPITAL' : ''})`,
         );
+        addFinding({
+          checkId: 'chapter-format',
+          label: `Judul bab ${paragraphRunSizes[0] ?? '?'} pt${!isUppercase ? ', belum huruf kapital' : ' (seharusnya 14 pt)'}`,
+          textSnippet: trimmed.slice(0, 90),
+        });
+      }
+    }
+
+    // Subheading numbering checks (PPTA 2026 Suplemen 1: max 3 levels, no trailing dot after number)
+    if (role === 'subheading' && !inTable && !inToc) {
+      if (/^\d+\.\d+\.\d+\.\d+/.test(trimmed)) {
+        level4HeadingViolations.push(
+          `"${trimmed.slice(0, 60)}" → Pengebaban maks. 3 tingkat (dilarang level 4 seperti 1.1.1.1; gunakan a, b, c / 1), 2))`,
+        );
+        addFinding({
+          checkId: 'chapter-format',
+          label: 'Subjudul melebihi 3 tingkat (dilarang 1.1.1.1)',
+          textSnippet: trimmed.slice(0, 90),
+          matchTerm: trimmed.match(/^\d+\.\d+\.\d+\.\d+/)?.[0],
+        });
+      } else if (/^\d+\.\d+(?:\.\d+)?[\.\:]\s+/.test(trimmed)) {
+        subheadingNumberViolations.push(
+          `"${trimmed.slice(0, 60)}" → Penomoran subbab/sub-subbab tanpa titik di akhir angka (mis. "1.1 Latar Belakang")`,
+        );
+        addFinding({
+          checkId: 'chapter-format',
+          label: 'Hapus titik di belakang nomor subbab',
+          textSnippet: trimmed.slice(0, 90),
+          matchTerm: trimmed.match(/^\d+\.\d+(?:\.\d+)?[\.\:]/)?.[0],
+        });
       }
     }
 
@@ -685,18 +843,39 @@ export async function checkDocxCompliance(
       bodyParagraphCount++;
       const pPr = getDirectChildByLocalName(p, 'pPr');
       const jc = pPr ? getWAttr(getDirectChildByLocalName(pPr, 'jc'), 'val') : null;
-      if (jc === 'both') justifiedBodyCount++;
+      if (jc === 'both') {
+        justifiedBodyCount++;
+      } else {
+        addFinding({
+          checkId: 'paragraph-indent-justify',
+          label: 'Paragraf belum rata kiri-kanan',
+          textSnippet: trimmed.slice(0, 90),
+        });
+      }
 
       const ind = pPr ? getDirectChildByLocalName(pPr, 'ind') : null;
       const firstLine = Number(getWAttr(ind, 'firstLine') || 0);
       if (firstLine >= 400 && firstLine <= 750) {
         indentedBodyCount++;
+      } else if (jc === 'both') {
+        addFinding({
+          checkId: 'paragraph-indent-justify',
+          label: 'Baris pertama belum menjorok 1 cm',
+          textSnippet: trimmed.slice(0, 90),
+        });
       }
 
       const spacing = pPr ? getDirectChildByLocalName(pPr, 'spacing') : null;
       const lineStr = getWAttr(spacing, 'line');
       const lineVal = lineStr ? Number(lineStr) : styleDefaults.defaultLineVal || 276;
       lineSpacingValues.push(lineVal);
+      if (Math.abs(lineVal - spacingSpec.lineValue) > 25) {
+        addFinding({
+          checkId: 'line-spacing',
+          label: `Spasi ${(lineVal / 240).toFixed(2)} (seharusnya ${spacingSpec.multiplier})`,
+          textSnippet: trimmed.slice(0, 90),
+        });
+      }
     }
 
     // Citation & Supplement 4 checks on body paragraphs
@@ -710,12 +889,24 @@ export async function checkDocxCompliance(
       if (commaYearMatches) {
         for (const m of commaYearMatches) {
           citationViolations.push(`${m} → hilangkan koma sebelum tahun`);
+          addFinding({
+            checkId: 'citations-cse',
+            label: `Hilangkan koma sebelum tahun: ${m}`,
+            textSnippet: trimmed.slice(0, 90),
+            matchTerm: m,
+          });
         }
       }
       const dkkMatches = trimmed.match(/\b[A-Z][A-Za-zÀ-ÿ]+\s+dkk\.?\s*\(?(?:19|20)\d{2}\)?/g);
       if (dkkMatches) {
         for (const m of dkkMatches) {
           citationViolations.push(`"${m}" → PPTA IPB memakai "et al.", bukan "dkk."`);
+          addFinding({
+            checkId: 'citations-cse',
+            label: `Ganti "dkk." menjadi "et al.": ${m}`,
+            textSnippet: trimmed.slice(0, 90),
+            matchTerm: m,
+          });
         }
       }
       const ampMatches = trimmed.match(/\([A-Z][A-Za-zÀ-ÿ]+\s*&\s*[A-Z][A-Za-zÀ-ÿ]+[^)]*(?:19|20)\d{2}\)/g);
@@ -724,6 +915,12 @@ export async function checkDocxCompliance(
           citationViolations.push(
             `${m} → gunakan "${options.language === 'id' ? 'dan' : 'and'}", bukan "&"`,
           );
+          addFinding({
+            checkId: 'citations-cse',
+            label: `Ganti "&" dengan "${options.language === 'id' ? 'dan' : 'and'}": ${m}`,
+            textSnippet: trimmed.slice(0, 90),
+            matchTerm: m,
+          });
         }
       }
 
@@ -733,9 +930,29 @@ export async function checkDocxCompliance(
 
       // Supplement 4 & EYD V checks (numbers, SI units, symbols, academic Indonesian)
       if (!inTable && role === 'body') {
-        supplement4Violations.push(...detectSupplement4Violations(trimmed));
+        const s4 = detectSupplement4Violations(trimmed, options.language);
+        if (s4.length > 0) {
+          supplement4Violations.push(...s4);
+          const quotedTerm = s4[0].match(/^"([^"]+)"/)?.[1];
+          addFinding({
+            checkId: 'supplement-4-numbers-si',
+            label: s4[0].replace(/^"[^"]+"\s*→\s*/, ''),
+            textSnippet: trimmed.slice(0, 90),
+            matchTerm: quotedTerm,
+          });
+        }
         if (options.language === 'id' && inMainBody && !inAppendixOrBio) {
-          eydViolations.push(...detectEydAndAcademicStyleViolations(trimmed, inTujuanSub));
+          const eyd = detectEydAndAcademicStyleViolations(trimmed, inTujuanSub);
+          if (eyd.length > 0) {
+            eydViolations.push(...eyd);
+            const quotedWord = eyd[0].match(/"([^"]+)"/)?.[1];
+            addFinding({
+              checkId: 'eyd-academic-style',
+              label: eyd[0],
+              textSnippet: trimmed.slice(0, 90),
+              matchTerm: quotedWord && !quotedWord.includes('/') ? quotedWord : undefined,
+            });
+          }
         }
       }
       // Check non-italic "et al." in runs
@@ -747,6 +964,12 @@ export async function checkDocxCompliance(
             const iEl = rPr ? getDirectChildByLocalName(rPr, 'i') : null;
             if (!iEl || getWAttr(iEl, 'val') === '0') {
               nonItalicEtAlCount++;
+              addFinding({
+                checkId: 'eyd-academic-style',
+                label: '"et al." belum dicetak miring',
+                textSnippet: trimmed.slice(0, 90),
+                matchTerm: 'et al.',
+              });
             }
           }
         }
@@ -759,11 +982,22 @@ export async function checkDocxCompliance(
         captionViolations.push(
           `"${trimmed.slice(0, 65)}" → PPTA IPB tidak memakai titik/titik dua setelah nomor`,
         );
+        addFinding({
+          checkId: 'captions-format',
+          label: 'Hapus tanda titik setelah nomor Tabel/Gambar',
+          textSnippet: trimmed.slice(0, 90),
+          matchTerm: trimmed.match(/^(?:Tabel|Table|Gambar|Figure)\s+\d+(?:\.\d+)?[\.\:]/i)?.[0],
+        });
       }
       if (role === 'caption_table' && /\.$/.test(trimmed)) {
         captionViolations.push(
           `"${trimmed.slice(0, 65)}" → Judul tabel berupa frasa tanpa titik di akhir (Suplemen 5)`,
         );
+        addFinding({
+          checkId: 'captions-format',
+          label: 'Judul tabel tidak diakhiri titik',
+          textSnippet: trimmed.slice(0, 90),
+        });
       }
     }
   }
@@ -871,36 +1105,45 @@ export async function checkDocxCompliance(
       bodyParagraphCount > 0
         ? `${Math.round(justifyRatio * 100)}% Justify, ${Math.round(indentRatio * 100)}% indentasi 1 cm`
         : 'Belum ada paragraf isi panjang untuk dianalisis',
-    recommendation: 'Setel alignment Justify dan first-line indent 1 cm (567 twips) pada paragraf isi.',
+    recommendation: 'Atur rata kiri-kanan (Justify) dan indentasi baris pertama 1 cm pada paragraf isi.',
     autoFixable: true,
   });
 
-  // 7. CHAPTER HEADING FORMAT
+  // 7. CHAPTER & SUBHEADING FORMAT (Max 3 levels, no "BAB", no trailing dot after subheading numbers)
+  const hasSubheadingErrors =
+    subheadingNumberViolations.length > 0 || level4HeadingViolations.length > 0;
   checks.push({
     id: 'chapter-format',
     category: 'Struktur PPTA 2026',
-    title: 'Format Judul Bab (14 pt Bold Kapital, Romawi Tanpa "BAB/CHAPTER")',
+    title: 'Format Judul Bab & Penomoran Subbab (Maks. 3 Tingkat, Tanpa Titik)',
     status:
       chapterHeadingCount === 0
         ? 'warning'
-        : babPrefixViolations.length === 0 && chapterHeadingValidCount === chapterHeadingCount
+        : babPrefixViolations.length === 0 &&
+            chapterHeadingValidCount === chapterHeadingCount &&
+            !hasSubheadingErrors
           ? 'pass'
-          : babPrefixViolations.length > 0
+          : babPrefixViolations.length > 0 || level4HeadingViolations.length > 0
             ? 'fail'
             : 'warning',
     weight: 6,
     expected:
       options.language === 'id'
-        ? 'Misal "I PENDAHULUAN" (14 pt Bold Kapital, tanpa kata "BAB")'
-        : 'e.g. "I INTRODUCTION" (14 pt Bold Uppercase, without "CHAPTER")',
+        ? 'Bab: "I PENDAHULUAN" (14 pt Bold); Subbab: "1.1 ..." (Bold); Sub-subbab: "1.1.1 ..." (Non-bold); maks. 3 tingkat tanpa titik'
+        : 'Chapter: "I INTRODUCTION" (14 pt Bold); Subheading: "1.1 ..." (Bold); Level 3: "1.1.1 ..." (Non-bold); max 3 levels without trailing dot',
     actual:
       chapterHeadingCount === 0
         ? 'Belum terdeteksi judul bab standar'
-        : `${chapterHeadingValidCount}/${chapterHeadingCount} judul bab sesuai`,
+        : `${chapterHeadingValidCount}/${chapterHeadingCount} judul bab sesuai${subheadingNumberViolations.length > 0 ? ` • ${subheadingNumberViolations.length} nomor subbab bertitik` : ''}${level4HeadingViolations.length > 0 ? ` • ${level4HeadingViolations.length} subjudul level 4` : ''}`,
     recommendation:
-      'Hapus awalan kata "BAB"/"CHAPTER", gunakan angka Romawi tanpa titik, 14 pt tebal kapital tengah.',
+      'Hapus awalan "BAB"/"CHAPTER", hilangkan titik di akhir nomor subbab (1.1. → 1.1), dan batasi pengebaban maksimal 3 tingkat (gunakan a, b, c / 1) untuk rincian).',
     autoFixable: true,
-    samples: [...babPrefixViolations.map((b) => `Pakai awalan BAB/CHAPTER: ${b}`), ...chapterSizeViolations].slice(0, 5),
+    samples: [
+      ...babPrefixViolations.map((b) => `Pakai awalan BAB/CHAPTER: ${b}`),
+      ...level4HeadingViolations,
+      ...subheadingNumberViolations,
+      ...chapterSizeViolations,
+    ].slice(0, 6),
   });
 
   // 8. REQUIRED SECTIONS FOR SELECTED 2026 TEMPLATE
@@ -990,18 +1233,21 @@ export async function checkDocxCompliance(
   checks.push({
     id: 'highlights-graphical-abstract',
     category: 'AI, Sorotan & Abstrak',
-    title: 'Sorotan/Highlights (3–5 Poin, ≤100 Karakter) & Abstrak Grafis (Judul ≤6 Kata)',
+    title: 'Sorotan/Highlights & Abstrak Grafis (Opsional Sesuai Prodi)',
     status:
       highlightPoints.length > 0 && hasHighlightsOk && gaOk
         ? 'pass'
-        : highlightPoints.length > 0 || graphicalAbstractTitleCandidate
-          ? 'warning'
-          : 'fail',
-    weight: 5,
-    expected: '3–5 poin Sorotan (≤100 karakter/poin) + Judul Abstrak Grafis ≤6 kata non-preposisi',
-    actual: `${highlightPoints.length} poin Sorotan${over100Points.length > 0 ? ` (${over100Points.length} > 100 kar.)` : ''}${graphicalAbstractTitleCandidate ? ` • Judul Grafis ${gaTitleWords} kata inti` : ''}`,
+        : 'warning',
+    weight: 3,
+    expected: 'Jika digunakan: 3–5 poin Sorotan (≤100 karakter/poin) dan Judul Abstrak Grafis ≤6 kata inti',
+    actual:
+      highlightPoints.length === 0 && !graphicalAbstractTitleCandidate
+        ? 'Tidak disertakan (opsional)'
+        : `${highlightPoints.length} poin Sorotan${over100Points.length > 0 ? ` (${over100Points.length} > 100 kar.)` : ''}${graphicalAbstractTitleCandidate ? ` • Judul Grafis ${gaTitleWords} kata inti` : ''}`,
     recommendation:
-      'Pastikan Sorotan terdiri atas 3–5 poin (masing-masing maks 100 karakter termasuk spasi) dan judul Abstrak Grafis maksimal 6 kata.',
+      highlightPoints.length === 0 && !graphicalAbstractTitleCandidate
+        ? 'Bagian ini bersifat opsional sesuai ketentuan program studi. Tambahkan jika diminta oleh prodi atau pembimbing.'
+        : 'Pastikan Sorotan terdiri atas 3–5 poin (masing-masing maks 100 karakter termasuk spasi) dan judul Abstrak Grafis maksimal 6 kata.',
     autoFixable: false,
     samples: [
       ...over100Points.slice(0, 3).map((p) => `Poin terlalu panjang (${p.length}/100 kar.): "${p.slice(0, 60)}..."`),
@@ -1024,7 +1270,7 @@ export async function checkDocxCompliance(
       );
     }
     if (abstractHasCitation) {
-      keywordIssues.push('Abstrak mengandung sitasi — PPTA melarang sitasi/gambar/tabel di dalam abstrak.');
+      keywordIssues.push('Abstrak mengandung sitasi. PPTA melarang sitasi, gambar, atau tabel di dalam abstrak.');
     }
     if (abstractForeignTotalRuns > 0 && abstractForeignItalicRuns / abstractForeignTotalRuns < 0.7) {
       keywordIssues.push(
@@ -1204,7 +1450,7 @@ export async function checkDocxCompliance(
     const estDpi = Math.round(dim.width / 5.51);
     if (dim.width < 1100) {
       lowResImages.push(
-        `${imgPath.split('/').pop()} (${dim.width}×${dim.height} px ≈ ${estDpi} DPI pada lebar 14 cm — disarankan ≥1654 px / 300 DPI)`,
+        `${imgPath.split('/').pop()} (${dim.width}×${dim.height} px, sekitar ${estDpi} DPI pada lebar 14 cm, disarankan ≥1654 px)`,
       );
     }
   }
@@ -1226,6 +1472,14 @@ export async function checkDocxCompliance(
     autoFixable: false,
     samples: lowResImages.slice(0, 5),
   });
+
+  // Attach exact paragraph findings to every check item that collected them
+  for (const ch of checks) {
+    const collected = findingsByCheck.get(ch.id);
+    if (collected && collected.length > 0 && !ch.findings?.length) {
+      ch.findings = collected;
+    }
+  }
 
   const totalWeight = checks.reduce((s, c) => s + c.weight, 0);
   const earnedWeight = checks.reduce((s, c) => {

@@ -73,7 +73,27 @@ export function getElementsByWName(root: Document | Element, localName: string):
 
 export function getParagraphText(p: Element): string {
   const texts = getElementsByWName(p, 't');
-  return texts.map((t) => t.textContent || '').join('');
+  let out = '';
+  for (const t of texts) {
+    // Skip <w:t> inside nested floating textboxes (<w:txbxContent>) or VML <mc:Fallback>
+    // so outer paragraphs (e.g. cover title or chapter heading) don't absorb stray textbox text.
+    let curr: Node | null = t.parentNode;
+    let insideNestedBox = false;
+    while (curr && curr !== p) {
+      if (curr.nodeType === 1) {
+        const tag = (curr as Element).localName;
+        if (tag === 'txbxContent' || tag === 'Fallback' || tag === 'pict' || tag === 'drawing') {
+          insideNestedBox = true;
+          break;
+        }
+      }
+      curr = curr.parentNode;
+    }
+    if (!insideNestedBox) {
+      out += t.textContent || '';
+    }
+  }
+  return out;
 }
 
 export function isInsideTable(el: Element): boolean {
@@ -94,6 +114,37 @@ export function isListParagraph(p: Element): boolean {
   return Boolean(getDirectChildByLocalName(pPr, 'numPr'));
 }
 
+export function getParagraphNumberingLevel(p: Element): number | null {
+  const pPr = getDirectChildByLocalName(p, 'pPr');
+  if (!pPr) return null;
+  const numPr = getDirectChildByLocalName(pPr, 'numPr');
+  if (!numPr) return null;
+  const ilvl = getDirectChildByLocalName(numPr, 'ilvl');
+  const val = getWAttr(ilvl, 'val');
+  if (val === null || val === '') return 0;
+  const num = Number(val);
+  return Number.isNaN(num) ? null : num;
+}
+
+export function isLevel3Subheading(p: Element, styleId: string, trimmed: string): boolean {
+  // 1. Explicit literal numbering always wins
+  if (/^\d+\.\d+\.\d+\.?(?:\s|$)/.test(trimmed)) return true;
+  if (/^\d+\.\d+\.?(?:\s|$)/.test(trimmed)) return false;
+
+  // 2. When Word auto-numbering (<w:numPr><w:ilvl>) is present, trust its hierarchy level
+  //    (ilvl=1 is Level 2 Subbab like "1.1", ilvl>=2 is Level 3 Sub-subbab like "1.1.1")
+  //    even if a PDF converter mapped Subbab "1.1" to style "Heading3"!
+  const ilvl = getParagraphNumberingLevel(p);
+  if (ilvl !== null) return ilvl >= 2;
+
+  // 3. Fallback to paragraph style name when no <w:numPr> is present
+  const lower = styleId.toLowerCase();
+  if (lower.includes('heading3') || lower === '3' || lower.includes('sub-subbab') || lower.includes('subsubbab')) {
+    return true;
+  }
+  return false;
+}
+
 export function getParagraphStyleId(p: Element): string {
   const pPr = getDirectChildByLocalName(p, 'pPr');
   if (!pPr) return '';
@@ -103,18 +154,18 @@ export function getParagraphStyleId(p: Element): string {
 
 // Heading classification helpers for PPTA IPB
 const FRONT_BACK_HEADING_REGEX =
-  /^(ABSTRAK|ABSTRACT|RINGKASAN|PRAKATA|KATA\s+PENGANTAR|DAFTAR\s+ISI|DAFTAR\s+TABEL|DAFTAR\s+GAMBAR|DAFTAR\s+LAMPIRAN|DAFTAR\s+PUSTAKA|LAMPIRAN|RIWAYAT\s+HIDUP|LEMBAR\s+PENGESAHAN|HALAMAN\s+PENGESAHAN|PERNYATAAN\s+MENGENAI.*)$/i;
+  /^(ABSTRAK|ABSTRACT|RINGKASAN|SUMMARY|SOROTAN|HIGHLIGHTS|ABSTRAK\s+GRAFIS|GRAPHICAL\s+ABSTRACT|RINGKASAN\s+VISUAL|GRAPHICAL\s+SUMMARY|PRAKATA|KATA\s+PENGANTAR|PREFACE|FOREWORD|DAFTAR\s+ISI|TABLE\s+OF\s+CONTENTS|DAFTAR\s+TABEL|LIST\s+OF\s+TABLES|DAFTAR\s+GAMBAR|LIST\s+OF\s+FIGURES|DAFTAR\s+LAMPIRAN|LIST\s+OF\s+APPENDICES|DAFTAR\s+PUSTAKA|REFERENCES|LAMPIRAN|APPENDICES|RIWAYAT\s+HIDUP|BIOGRAPHY|LEMBAR\s+PENGESAHAN|HALAMAN\s+PENGESAHAN|PERNYATAAN\s+MENGENAI.*|DECLARATION\s+ON\b.*)$/i;
 
 const CHAPTER_HEADING_REGEX =
-  /^(?:BAB\s+)?([IVX]{1,4})[\.\s]+(PENDAHULUAN|TINJAUAN\s+PUSTAKA|KERANGKA\s+PEMIKIRAN|METODE(?:\s+PENELITIAN|\s+KAJIAN)?|METODOLOGI(?:\s+PENELITIAN)?|KEADAAN\s+UMUM.*|HASIL\s+DAN\s+PEMBAHASAN|PEMBAHASAN|SIMPULAN\s+DAN\s+SARAN|KESIMPULAN\s+DAN\s+SARAN|SIMPULAN|KESIMPULAN|JADWAL\s+KEGIATAN)$/i;
+  /^(?:(?:BAB|CHAPTER)\s+)?([IVX]{1,4})[\.\s]+(PENDAHULUAN|INTRODUCTION|TINJAUAN\s+PUSTAKA|LITERATURE\s+REVIEW|KERANGKA\s+PEMIKIRAN|METODE(?:\s+PENELITIAN|\s+KAJIAN)?|METHODS?|METODOLOGI(?:\s+PENELITIAN)?|METHODOLOGY|KEADAAN\s+UMUM.*|HASIL\s+DAN\s+PEMBAHASAN|RESULTS?\s+AND\s+DISCUSSION.*|PEMBAHASAN(?:\s+UMUM)?|GENERAL\s+DISCUSSION|SIMPULAN(?:\s+UMUM)?\s+DAN\s+SARAN|KESIMPULAN\s+DAN\s+SARAN|SIMPULAN|KESIMPULAN|(?:GENERAL\s+)?CONCLUSIONS?.*|JADWAL\s+KEGIATAN|RESEARCH\s+SCHEDULE|DESKRIPSI\s+.*|(?:SOFTWARE|PHYSICAL\s+PROTOTYPE|DESIGN|BUSINESS\s+PLAN|POLICY\s+BRIEF|MULTIMEDIA\s+PRODUCT|CASE)\s+DESCRIPTION.*|JUDUL\s+TOPIK.*|TOPIC\s+TITLE.*)$/i;
 
 const BARE_CHAPTER_REGEX =
-  /^(BAB\s+[IVX0-9]+)\s*$/i;
+  /^(?:BAB|CHAPTER)\s+[IVX0-9]+\s*$/i;
 
 const SUBHEADING_KEYWORDS_REGEX =
   /^(Latar\s+Belakang|Rumusan\s+Masalah|Perumusan\s+Masalah|Tujuan(?:\s+Penelitian)?|Manfaat(?:\s+Penelitian)?|Ruang\s+Lingkup|Hipotesis|Waktu\s+dan\s+Tempat|Bahan\s+dan\s+Alat|Alat\s+dan\s+Bahan|Prosedur\s+Penelitian|Tahapan\s+Penelitian|Rancangan\s+Penelitian|Analisis\s+Data|Pengolahan\s+Data|Simpulan|Kesimpulan|Saran)$/i;
 
-const NUMBERED_SUBHEADING_REGEX = /^(\d+\.\d+(?:\.\d+)?)\s+\S.{2,90}$/;
+const NUMBERED_SUBHEADING_REGEX = /^(\d+\.\d+(?:\.\d+){0,2})[\.\:]?\s+\S.{1,95}$/;
 
 const CAPTION_REGEX = /^(Tabel|Gambar)\s+\d+([\.\:]|\s+)/i;
 
@@ -155,8 +206,8 @@ export function classifyParagraph(
     return /^Tabel\s+/i.test(trimmed) ? 'caption_table' : 'caption_figure';
   }
 
-  // Cover / front-page short centered metadata before Abstrak/Pernyataan/Pendahuluan
-  if (!seenFirstMajorHeading && indexFromStart < 25 && trimmed.length < 130) {
+  // Cover / front-page metadata before the first real major heading (regardless of empty spacer paragraphs!)
+  if (!seenFirstMajorHeading && trimmed.length < 240) {
     return 'cover_meta';
   }
 
@@ -167,8 +218,10 @@ export function classifyParagraph(
   if (
     lowerStyle.includes('heading2') ||
     lowerStyle.includes('heading3') ||
+    lowerStyle.includes('judulsubbab') ||
+    lowerStyle.includes('judulsub-subbab') ||
     SUBHEADING_KEYWORDS_REGEX.test(trimmed) ||
-    (NUMBERED_SUBHEADING_REGEX.test(trimmed) && !/[.;!?]$/.test(trimmed))
+    (NUMBERED_SUBHEADING_REGEX.test(trimmed) && !/[;!?]$/.test(trimmed))
   ) {
     return 'subheading';
   }

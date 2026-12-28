@@ -40,8 +40,8 @@ function formatCrossrefAuthorsToCse(authors?: CrossrefAuthor[]): string {
     if (family && initials) return `${family} ${initials}`;
     return family || initials || 'Anonim';
   });
-  if (mapped.length > 10) {
-    return `${mapped[0]}, et al.`;
+  if (mapped.length > 5) {
+    return `${mapped.slice(0, 5).join(', ')}, et al.`;
   }
   return mapped.join(', ');
 }
