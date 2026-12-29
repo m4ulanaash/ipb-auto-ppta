@@ -330,6 +330,12 @@ const SingleDocxPane: React.FC<SingleDocxPaneProps> = ({
           };
         } else {
           onDiffNodesMapped?.([]);
+          host.onclick = (evt) => {
+            const anchor = (evt.target as HTMLElement | null)?.closest?.('a');
+            if (anchor) {
+              evt.preventDefault();
+            }
+          };
         }
 
         // Wait one paint frame so browser computes exact section dimensions

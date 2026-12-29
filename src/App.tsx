@@ -20,6 +20,7 @@ import { GuideTopicId } from './components/PptaGuideView';
 import { TemplateBuilderView } from './components/TemplateBuilderView';
 import { ToolHubId, ToolsHubView } from './components/ToolsHubView';
 import { TutorialAudioController } from './components/TutorialView';
+import { WelcomeTargetTab, WelcomeView } from './components/WelcomeView';
 import { TUTORIAL_CHAPTERS, TutorialTargetTab } from './data/tutorialChapters';
 
 type ActiveTab = 'workbench' | 'template' | 'studio' | 'guide';
@@ -40,12 +41,51 @@ interface NavItem {
 }
 
 export const App: React.FC = () => {
+  const [showWelcome, setShowWelcome] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('workbench');
   const [guideDefaultSubView, setGuideDefaultSubView] = useState<'guide' | 'tutorial'>('guide');
   const [guideDefaultTopic, setGuideDefaultTopic] = useState<GuideTopicId>('format');
   const [defaultTool, setDefaultTool] = useState<ToolHubId>('abstract');
   const [sharedDocx, setSharedDocx] = useState<SharedDocxFile | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+
+  // Sync browser Back/Forward (M4/M5) and strip any leftover #_bookmark... hash from docx-preview
+  useEffect(() => {
+    const cleanUrl = `${window.location.pathname}${window.location.search}`;
+    if (window.location.hash && /^#_?(bookmark|toc|ole_link|hlk)/i.test(window.location.hash)) {
+      window.history.replaceState({ showWelcome: true, activeTab: 'workbench' }, '', cleanUrl);
+    } else if (!window.history.state || typeof window.history.state.showWelcome !== 'boolean') {
+      window.history.replaceState({ showWelcome: true, activeTab: 'workbench' }, '', cleanUrl);
+    }
+
+    const onPopState = (evt: PopStateEvent) => {
+      const st = evt.state as { showWelcome?: boolean; activeTab?: ActiveTab } | null;
+      if (st && typeof st.showWelcome === 'boolean') {
+        setShowWelcome(st.showWelcome);
+        if (st.activeTab) setActiveTab(st.activeTab);
+      } else {
+        setShowWelcome(true);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateApp = (nextShowWelcome: boolean, nextTab?: ActiveTab) => {
+    const resolvedTab = nextTab ?? activeTab;
+    const isSame = showWelcome === nextShowWelcome && activeTab === resolvedTab;
+    setShowWelcome(nextShowWelcome);
+    if (nextTab) setActiveTab(nextTab);
+    if (!isSame) {
+      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.pushState(
+        { showWelcome: nextShowWelcome, activeTab: resolvedTab },
+        '',
+        cleanUrl,
+      );
+    }
+  };
 
   // Persistent Global Tutorial Audio Player State (continues playing across tabs)
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -202,20 +242,29 @@ export const App: React.FC = () => {
 
   const handleJumpToFeature = (tab: TutorialTargetTab) => {
     if (tab === 'checker' || tab === 'formatter') {
-      setActiveTab('workbench');
+      navigateApp(false, 'workbench');
     } else if (tab === 'template') {
-      setActiveTab('template');
+      navigateApp(false, 'template');
     } else if (tab === 'studio') {
-      setActiveTab('studio');
+      navigateApp(false, 'studio');
     } else {
       setGuideDefaultSubView('guide');
-      setActiveTab('guide');
+      navigateApp(false, 'guide');
     }
   };
 
   const displayDuration = duration > 0 ? duration : activeChapter.durationSec;
   const miniProgressPct =
     displayDuration > 0 ? Math.min(100, (currentTime / displayDuration) * 100) : 0;
+
+  const handleEnterFromWelcome = (tab: WelcomeTargetTab) => {
+    navigateApp(false, tab);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  if (showWelcome) {
+    return <WelcomeView onEnterApp={handleEnterFromWelcome} />;
+  }
 
   return (
     <div className="min-h-screen bg-[#f7faff] text-[#1b1e23] lg:flex">
@@ -241,35 +290,33 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Desktop Left Sidebar — Deep IPB Navy Editorial Rail */}
+      {/* Desktop Left Sidebar (Harmonized with Welcoming Page) */}
       <aside
-        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[236px] lg:flex-col lg:bg-[#0B2545] lg:text-white lg:transition-transform lg:duration-200 ${
+        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[236px] lg:flex-col lg:border-r lg:border-[#1b1e23]/[0.09] lg:bg-white lg:text-[#1b1e23] lg:transition-transform lg:duration-200 ${
           sidebarOpen ? 'lg:translate-x-0' : 'lg:-translate-x-full'
         }`}
       >
         {/* Brand */}
-        <div className="flex h-15 items-center justify-between gap-2 border-b border-white/10 px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white p-1">
-              <img
-                src="/ipb-logo.png"
-                alt="Logo IPB"
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[14px] font-semibold tracking-[-0.015em] text-white">
-                IPB Auto PPTA
-              </div>
-              <div className="text-[10.5px] font-medium text-white/55">
-                Edisi Pedoman 2026
-              </div>
-            </div>
-          </div>
+        <div className="flex h-14 items-center justify-between gap-2 border-b border-[#1b1e23]/[0.08] px-4">
+          <button
+            type="button"
+            onClick={() => navigateApp(true)}
+            className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-80"
+            title="Kembali ke halaman awal"
+          >
+            <img
+              src="/ipb-logo.png"
+              alt="Logo IPB"
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <span className="truncate text-[14.5px] font-semibold tracking-[-0.015em] text-[#1b1e23]">
+              IPB Auto PPTA
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1.5 text-white/55 transition hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-[#4c5056] transition hover:bg-[#ebf0f7] hover:text-[#1b1e23]"
             aria-label="Sembunyikan menu samping"
             title="Sembunyikan menu"
           >
@@ -286,25 +333,25 @@ export const App: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateApp(false, item.id)}
                 className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[13.5px] transition ${
                   isActive
-                    ? 'bg-white/14 font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                    : 'font-medium text-white/70 hover:bg-white/[0.07] hover:text-white'
+                    ? 'bg-[#0b2545]/[0.08] font-semibold text-[#0b2545]'
+                    : 'font-medium text-[#4c5056] hover:bg-[#ebf0f7]/70 hover:text-[#1b1e23]'
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#38BDF8]"
+                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#0f766e]"
                   />
                 )}
                 <span className="flex items-center gap-2.5">
                   <span
                     className={
                       isActive
-                        ? 'text-white'
-                        : 'text-white/55 transition-colors group-hover:text-white'
+                        ? 'text-[#0b2545]'
+                        : 'text-[#4c5056]/70 transition-colors group-hover:text-[#1b1e23]'
                     }
                   >
                     {item.icon}
@@ -312,7 +359,7 @@ export const App: React.FC = () => {
                   <span>{item.label}</span>
                 </span>
                 {showPlayingIcon && (
-                  <Volume2 className="h-3.5 w-3.5 text-teal-300" />
+                  <Volume2 className="h-3.5 w-3.5 text-[#0f766e]" />
                 )}
               </button>
             );
@@ -320,24 +367,24 @@ export const App: React.FC = () => {
         </nav>
 
         {/* Bottom Workspace Status */}
-        <div className="space-y-2.5 border-t border-white/10 px-3.5 py-3.5">
+        <div className="space-y-2.5 border-t border-[#1b1e23]/[0.08] px-3.5 py-3.5">
           {sharedDocx && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-white/[0.08] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#1b1e23]/10 bg-[#f7faff] px-2.5 py-2">
               <button
                 type="button"
-                onClick={() => setActiveTab('workbench')}
+                onClick={() => navigateApp(false, 'workbench')}
                 className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 title={`Buka ${sharedDocx.fileName}`}
               >
-                <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-teal-300" />
-                <div className="truncate text-[12px] font-medium text-white">
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#0f766e]" />
+                <div className="truncate text-[12px] font-medium text-[#1b1e23]">
                   {sharedDocx.fileName}
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setSharedDocx(null)}
-                className="rounded p-0.5 text-white/50 hover:bg-white/10 hover:text-white"
+                className="rounded p-0.5 text-[#4c5056] hover:bg-white hover:text-[#1b1e23]"
                 title="Lepas file"
                 aria-label="Lepas file"
               >
@@ -346,8 +393,8 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center gap-2 px-1.5 text-[11.5px] text-white/55">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-teal-300/80" />
+          <div className="flex items-center gap-2 px-1.5 text-[11.5px] text-[#4c5056]/80">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0f766e]" />
             <span>100% lokal di peramban</span>
           </div>
         </div>
@@ -360,31 +407,36 @@ export const App: React.FC = () => {
         }`}
       >
         {/* Mobile Header */}
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B2545] text-white lg:hidden">
+        <header className="sticky top-0 z-30 border-b border-[#1b1e23]/[0.08] bg-white/95 text-[#1b1e23] backdrop-blur-md lg:hidden">
           <div className="flex h-12 items-center gap-2.5 px-4">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => navigateApp(true)}
+              className="flex items-center gap-2.5"
+              title="Kembali ke halaman awal"
+            >
               <img
                 src="/ipb-logo.png"
                 alt="Logo IPB"
-                className="h-full w-full object-contain"
+                className="h-6 w-6 object-contain"
               />
-            </div>
-            <span className="text-[14px] font-semibold tracking-tight text-white">
-              IPB Auto PPTA
-            </span>
+              <span className="text-[14px] font-semibold tracking-tight text-[#1b1e23]">
+                IPB Auto PPTA
+              </span>
+            </button>
           </div>
-          <nav className="no-scrollbar flex gap-1 overflow-x-auto border-t border-white/10 px-3 py-1.5">
+          <nav className="no-scrollbar flex gap-1 overflow-x-auto border-t border-[#1b1e23]/[0.06] px-3 py-1.5">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => navigateApp(false, item.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                     isActive
-                      ? 'bg-white text-[#0B2545]'
-                      : 'text-white/75 hover:bg-white/10 hover:text-white'
+                      ? 'bg-[#0b2545]/[0.09] font-semibold text-[#0b2545]'
+                      : 'text-[#4c5056] hover:bg-[#ebf0f7]/70 hover:text-[#1b1e23]'
                   }`}
                 >
                   {item.icon}
@@ -417,7 +469,7 @@ export const App: React.FC = () => {
           {sharedDocx && activeTab !== 'workbench' && (
             <button
               type="button"
-              onClick={() => setActiveTab('workbench')}
+              onClick={() => navigateApp(false, 'workbench')}
               className="inline-flex max-w-[260px] items-center gap-1.5 rounded-lg border border-[#1b1e23]/12 bg-[#f7faff] px-2.5 py-1 text-[12px] font-medium text-[#4c5056] transition hover:border-[#1b1e23]/25 hover:bg-white hover:text-[#1b1e23]"
               title="Kembali ke naskah aktif"
             >
@@ -448,7 +500,7 @@ export const App: React.FC = () => {
                 onOpenGuideTopic={(t) => {
                   setGuideDefaultSubView('guide');
                   setGuideDefaultTopic(t);
-                  setActiveTab('guide');
+                  navigateApp(false, 'guide');
                 }}
               />
             )}
@@ -460,7 +512,7 @@ export const App: React.FC = () => {
                 defaultTopic={guideDefaultTopic}
                 onOpenTool={(tool) => {
                   setDefaultTool(tool);
-                  setActiveTab('studio');
+                  navigateApp(false, 'studio');
                 }}
               />
             )}
@@ -505,7 +557,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => {
                 setGuideDefaultSubView('tutorial');
-                setActiveTab('guide');
+                navigateApp(false, 'guide');
               }}
               className="min-w-0 flex-1 text-left"
               title="Buka halaman tutorial"

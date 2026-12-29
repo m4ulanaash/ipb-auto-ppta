@@ -56,7 +56,7 @@ Dokumentasi ringkas dan media pembelajaran tanpa gangguan formulir:
 | `src/engine/latexExporter.ts` | Generator paket `.zip` LaTeX siap kompilasi di Overleaf (`biblatex` + `biber`). |
 | `src/components/` | Antarmuka 4 ruang kerja utama, pratinjau `.docx` beranotasi, perbandingan *side-by-side*, dan pemutar tutorial. |
 
-Untuk catatan perjalanan pengembangan, rincian audit teknis, keterbatasan yang diketahui, dan panduan kontribusi, silakan lihat [ROADMAP_AND_STATUS.md](./ROADMAP_AND_STATUS.md).
+Untuk dokumentasi lengkap fitur, alur pengguna, dan sistem UI/UX silakan lihat [FITUR_ALUR_DAN_UIUX.md](./FITUR_ALUR_DAN_UIUX.md). Untuk catatan perjalanan pengembangan, rincian audit teknis, keterbatasan yang diketahui, dan panduan kontribusi, silakan lihat [ROADMAP_AND_STATUS.md](./ROADMAP_AND_STATUS.md).
 
 ---
 

@@ -87,6 +87,12 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
       })
       .then(() => {
         if (cancelled) return;
+        host.onclick = (evt) => {
+          const anchor = (evt.target as HTMLElement | null)?.closest?.('a');
+          if (anchor) {
+            evt.preventDefault();
+          }
+        };
         const sections = Array.from(host.querySelectorAll('section')) as HTMLElement[];
         setPageCount(sections.length);
         setCurrentPage(1);
