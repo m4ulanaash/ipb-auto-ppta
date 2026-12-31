@@ -1,12 +1,29 @@
 import { DocumentLanguage, PPTA_SPECS, sortKeywordsAlphabetically } from './pptaRules';
 
+const TRANSLATE_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = TRANSLATE_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Permintaan terjemahan melebihi batas waktu (12 detik).');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function translateViaGoogleGtx(
   text: string,
   from: DocumentLanguage,
   to: DocumentLanguage,
 ): Promise<string> {
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
-  const resp = await fetch(url);
+  const resp = await fetchWithTimeout(url);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const json = await resp.json();
   if (!Array.isArray(json) || !Array.isArray(json[0])) {
@@ -37,7 +54,7 @@ async function translateViaMyMemory(
   const translatedParts: string[] = [];
   for (const chunk of chunks) {
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${from}|${to}`;
-    const resp = await fetch(url);
+    const resp = await fetchWithTimeout(url);
     if (!resp.ok) throw new Error(`MyMemory HTTP ${resp.status}`);
     const data = await resp.json();
     const out = data?.responseData?.translatedText;
@@ -58,7 +75,13 @@ export async function translateText(
   try {
     return await translateViaGoogleGtx(cleaned, from, to);
   } catch {
-    return await translateViaMyMemory(cleaned, from, to);
+    try {
+      return await translateViaMyMemory(cleaned, from, to);
+    } catch {
+      throw new Error(
+        'Layanan terjemahan otomatis sedang tidak dapat diakses atau melebihi batas waktu. Periksa koneksi internet Anda lalu coba lagi.',
+      );
+    }
   }
 }
 

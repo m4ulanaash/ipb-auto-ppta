@@ -90,6 +90,23 @@ function mapCrossrefWorkToReference(work: CrossrefWork, idx = 0): ReferenceEntry
   };
 }
 
+const CROSSREF_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = CROSSREF_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Permintaan ke Crossref melebihi batas waktu (12 detik). Periksa koneksi internet Anda lalu coba lagi.');
+    }
+    throw new Error('Gagal terhubung ke layanan Crossref. Periksa koneksi internet Anda.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Fetches exact bibliographic metadata from Crossref API by DOI (free, CORS-enabled, no key required).
  */
@@ -102,7 +119,7 @@ export async function fetchReferenceByDoi(rawDoi: string): Promise<ReferenceEntr
     throw new Error('Format DOI tidak valid. Contoh: 10.1038/s41586-020-2649-2');
   }
   const url = `https://api.crossref.org/works/${encodeURIComponent(cleanDoi)}`;
-  const resp = await fetch(url);
+  const resp = await fetchWithTimeout(url);
   if (!resp.ok) {
     throw new Error(`DOI tidak ditemukan di Crossref (HTTP ${resp.status}).`);
   }
@@ -128,7 +145,7 @@ export async function searchReferencesByQuery(query: string): Promise<ReferenceE
   }
 
   const url = `https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=5`;
-  const resp = await fetch(url);
+  const resp = await fetchWithTimeout(url);
   if (!resp.ok) {
     throw new Error(`Pencarian Crossref gagal (HTTP ${resp.status}).`);
   }

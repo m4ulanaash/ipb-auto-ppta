@@ -2,7 +2,9 @@
 
 Aplikasi web berbasis peramban (*100% client-side*) untuk memeriksa kepatuhan, merapikan format secara otomatis, dan menyusun naskah tugas akhir Microsoft Word (`.docx`) maupun paket LaTeX Overleaf (`.zip`) sesuai **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026**.
 
-Seluruh pemrosesan berkas `.docx` berjalan lokal di peramban pengguna sehingga isi naskah tugas akhir tidak pernah dikirim ke server eksternal.
+Seluruh pemrosesan berkas `.docx` berjalan lokal di peramban pengguna sehingga berkas naskah tugas akhir tidak pernah diunggah ke server eksternal.
+
+> **Catatan Privasi Layanan Opsional:** Hanya jika Anda secara sadar menekan fitur eksternal opsional—seperti pencarian metadata DOI/judul (**Crossref API**) atau terjemahan otomatis abstrak ID/EN (**Google Translate / MyMemory**)—potongan teks kueri/abstrak tersebut dikirim langsung dari peramban ke API publik terkait. Draf *Buat Baru* juga disimpan lokal di `localStorage` peramban Anda (kosongkan draf jika menggunakan komputer umum/kampus).
 
 ---
 
@@ -79,9 +81,20 @@ npm run dev
 Buka `http://localhost:5173/` pada peramban (atau gunakan `npm run dev -- --port 5180` jika port 5173 sedang digunakan).
 
 ```bash
-# Verifikasi TypeScript dan build produksi
+# Verifikasi TypeScript, jalankan test suite engine (offline), dan build produksi
+npm run typecheck
+npm run test:engine
 npm run build
 ```
+
+---
+
+## Troubleshooting Umum
+
+- **Windows PowerShell menolak `npm` (`running scripts is disabled`):** Jalankan dengan `npm.cmd` (misalnya `npm.cmd run dev` atau `npm.cmd run test:engine`), atau gunakan Command Prompt (`cmd`) / Git Bash.
+- **Pratinjau PDF 1:1 (WASM) tidak tersedia:** Mesin LibreOffice WASM membutuhkan `SharedArrayBuffer` yang aktif hanya ketika header `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: credentialless` terpasang (sudah dikonfigurasi otomatis di `vite.config.ts` dan `vercel.json`). Pastikan mengakses via `localhost` atau HTTPS.
+- **Gagal membuka berkas `.docx`:** Pastikan berkas tidak rusak (*corrupt*), bukan format `.doc` lama (simpan ulang sebagai `.docx` di Word), dan tidak terproteksi kata sandi.
+- **Pencarian DOI atau terjemahan gagal / timeout:** Fitur ini memerlukan koneksi internet aktif dan memiliki batas waktu 12 detik per permintaan. Anda tetap dapat menggunakan seluruh fitur audit, perapihan, dan generator `.docx` secara 100% offline.
 
 ---
 

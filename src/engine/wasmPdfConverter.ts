@@ -7,9 +7,16 @@
  * - Serializes UNO conversions safely and memoizes converted PDFs by fast ArrayBuffer fingerprint.
  */
 
-export const ZETA_CDN_BASE = 'https://cdn.zetaoffice.net/zetaoffice_latest/';
+const DEFAULT_ZETA_CDN_BASE = 'https://cdn.zetaoffice.net/zetaoffice_latest/';
+const envCdn =
+  typeof import.meta !== 'undefined'
+    ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ZETA_CDN_BASE
+    : undefined;
+
+export const ZETA_CDN_BASE = (envCdn?.trim() || DEFAULT_ZETA_CDN_BASE).replace(/\/?$/, '/');
 export const ZETA_CACHE_NAME = 'ipb-ppta-libreoffice-wasm-v1';
 export const ZETA_APPROX_MB = 51;
+const ZETA_FETCH_TIMEOUT_MS = 45_000;
 
 const CORE_FILES: Array<{ name: string; mime: string; fallbackBytes: number }> = [
   { name: 'soffice.js', mime: 'text/javascript', fallbackBytes: 860_000 },
@@ -159,7 +166,21 @@ async function prepareCachedBlobUrls(onProgress?: ProgressListener): Promise<Rec
 
     if (!blob) {
       allFromCache = false;
-      const resp = await fetch(url, { mode: 'cors', credentials: 'omit' });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ZETA_FETCH_TIMEOUT_MS);
+      let resp: Response;
+      try {
+        resp = await fetch(url, { mode: 'cors', credentials: 'omit', signal: controller.signal });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw new Error(
+            `Unduhan ${fileSpec.name} melebihi batas waktu (${ZETA_FETCH_TIMEOUT_MS / 1000} detik). Periksa koneksi internet Anda lalu coba lagi.`,
+          );
+        }
+        throw new Error(`Gagal terhubung ke CDN ZetaOffice untuk mengunduh ${fileSpec.name}.`);
+      } finally {
+        clearTimeout(timer);
+      }
       if (!resp.ok) {
         throw new Error(`Gagal mengunduh ${fileSpec.name} dari CDN ZetaOffice (HTTP ${resp.status}).`);
       }
