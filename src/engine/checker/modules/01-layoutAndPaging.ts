@@ -292,11 +292,21 @@ export function runLayoutAndPagingChecks(ctx: ParsedDocxContext): LayoutCheckOut
   for (let i = 0; i < ctx.paragraphs.length; i++) {
     const p = ctx.paragraphs[i];
     const blk = ctx.paragraphBlockMap.get(i);
-    if (blk && blk.kind === 'appendices') {
+    // Skip empty-Enter check on cover, front-matter signature/frame pages, and appendices
+    // (official IPB 2026 .dotx templates legitimately use blank Enter lines for vertical layout there)
+    if (
+      blk &&
+      (blk.kind === 'cover' ||
+        blk.kind === 'statement' ||
+        blk.kind === 'examiners' ||
+        blk.kind === 'approval' ||
+        blk.kind === 'graphical_abstract' ||
+        blk.kind === 'appendices')
+    ) {
       emptyRunLen = 0;
-      continue; // Appendices (questionnaires/forms) legitimately use blank writing lines
+      continue;
     }
-    const threshold = blk && (blk.kind === 'cover' || blk.kind === 'approval') ? 7 : 4;
+    const threshold = 4;
     if (!p.inTable && p.isEmpty && !p.hasInlinePageBreak && !p.hasSectionBreakAfter) {
       emptyRunLen++;
     } else {

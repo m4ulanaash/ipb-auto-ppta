@@ -2,7 +2,7 @@
 
 > Dokumen ini mencatat **riwayat audit & perbaikan**, **arsitektur engine**, **status kepatuhan terhadap PPTA IPB University 2026**, serta daftar **known bugs / limitasi / backlog terbuka** agar siapa pun yang ingin berkontribusi langsung paham konteks teknisnya tanpa harus menebak.
 >
-> **Acuan Aturan Lengkap:** Lihat [PEDOMAN_RULES_PPTA_IPB_2026.md](../PEDOMAN_RULES_PPTA_IPB_2026.md) (hasil bedah Suplemen 1–9 ID/EN + 18 templat `.dotx` resmi `[20260812]` + verifikasi silang Bab VII dengan [`bennyistanto/csl-ipb`](https://github.com/bennyistanto/csl-ipb)).
+> **Acuan Aturan Lengkap:** Lihat [PEDOMAN_RULES_PPTA_IPB_2026.md](./PEDOMAN_RULES_PPTA_IPB_2026.md) (hasil bedah Buku Utama PPTA 2026 + Suplemen 1–9 ID/EN + 18 templat `.dotx` resmi `[20260812]` + verifikasi silang Bab VII dengan [`bennyistanto/csl-ipb`](https://github.com/bennyistanto/csl-ipb)).
 
 ---
 
@@ -150,4 +150,4 @@ npm run build     # Wajib lulus TypeScript check (tsc -b) + Vite production buil
 1. **Jangan campur heuristik PDF ke engine native:** Semua aturan kompensasi file konversi PDF → Word **wajib** masuk ke `src/engine/pdfDocxSanitizer.ts` dan dikunci di belakang `pdfInfo.isPdfConverted`.
 2. **Jangan pernah meratakan (`flatten`) `<w:r>` secara sembarangan:** Modifikasi teks pada `.docx` harus mempertahankan format inline (*italic* nama ilmiah, superskrip, subskrip, persamaan matematika, gambar, dan `Courier New`).
 3. **Verifikasi visual wajib:** Selalu cek hasil perubahan pada tab **Preview Print (`.docx`) Side-by-Side** dan buka file hasil unduhan di Microsoft Word sebelum merge.
-4. **Rujuk spesifikasi tunggal:** Pastikan setiap aturan baru tercatat dan sesuai dengan [PEDOMAN_RULES_PPTA_IPB_2026.md](../PEDOMAN_RULES_PPTA_IPB_2026.md).
+4. **Rujuk spesifikasi tunggal:** Pastikan setiap aturan baru tercatat dan sesuai dengan [PEDOMAN_RULES_PPTA_IPB_2026.md](./PEDOMAN_RULES_PPTA_IPB_2026.md).

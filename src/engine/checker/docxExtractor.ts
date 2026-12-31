@@ -814,6 +814,29 @@ export async function extractDocxContext(
         const headerTexts: string[] = [];
         const allCellTexts: string[] = [];
 
+        // Detect multi-row headers (e.g. PPTA Tabel 29 / Suplemen 5 spanning headers with vMerge/gridSpan or tblHeader)
+        let headerRowCount = 1;
+        for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+          const row = rows[rIdx];
+          const trPr = getDirectChildByLocalName(row, 'trPr');
+          if (trPr && getDirectChildByLocalName(trPr, 'tblHeader')) {
+            headerRowCount = Math.max(headerRowCount, rIdx + 1);
+          }
+          if (rIdx === 0 && rows.length >= 3) {
+            const row0Cells = Array.from(row.childNodes).filter(
+              (n) => n.nodeType === 1 && (n as Element).localName === 'tc',
+            ) as Element[];
+            const hasSpan = row0Cells.some((tc) => {
+              const tcPr = getDirectChildByLocalName(tc, 'tcPr');
+              if (!tcPr) return false;
+              const gs = getDirectChildByLocalName(tcPr, 'gridSpan');
+              const vm = getDirectChildByLocalName(tcPr, 'vMerge');
+              return (gs && Number(getWAttr(gs, 'val') || 1) > 1) || Boolean(vm);
+            });
+            if (hasSpan) headerRowCount = Math.max(headerRowCount, 2);
+          }
+        }
+
         for (let rIdx = 0; rIdx < rows.length; rIdx++) {
           const row = rows[rIdx];
           const cells = Array.from(row.childNodes).filter(
@@ -831,8 +854,8 @@ export async function extractDocxContext(
               const bB = parseBorderElement(getDirectChildByLocalName(tcBorders, 'bottom'));
               if (bL.visible || bR.visible) cellHasVerticalBorder = true;
               if (bT.visible || bB.visible) cellHasTopOrBottomBorder = true;
-              // Inner body row horizontal lines (not header row 0, not last row bottom)
-              if (rIdx >= 1 && rIdx < rows.length - 1 && bB.visible) {
+              // Inner body row horizontal lines (exclude multi-row header & last row bottom)
+              if (rIdx >= headerRowCount && rIdx < rows.length - 1 && bB.visible) {
                 bodyRowHasInnerHorizontalBorder = true;
               }
             }

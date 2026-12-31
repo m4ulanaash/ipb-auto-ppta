@@ -36,7 +36,11 @@ import {
   getDefaultChaptersForTemplate,
   getDefaultTemplateData,
 } from '../src/engine/pptaGenerator';
-import { PPTA_TEMPLATES, type DocumentTemplateId } from '../src/engine/pptaRules';
+import {
+  PPTA_TEMPLATES,
+  formatBibliographyCSE,
+  type DocumentTemplateId,
+} from '../src/engine/pptaRules';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -664,12 +668,86 @@ async function runAll16TemplatesRoundTripTests() {
   }
 }
 
+function runBab7BibliographyTests() {
+  console.log('\n=== SUITE 7: BAB VII §7.2.1 & §7.2.5 CSE 9TH BIBLIOGRAPHY ===');
+
+  // >5 authors -> first 5 + ", et al." (Bab VII §7.2.1.1)
+  const sixAuthors = formatBibliographyCSE({
+    id: 'r1',
+    type: 'journal',
+    authors: 'Pezzino V, Berbary C, McKinney C, Sangiorgio C, Moriuchi E, Santoso B',
+    year: '2026',
+    title: 'Working alliance and subjective engagement',
+    source: 'Behav Sci',
+    volume: '16',
+    issue: '5',
+    pages: '1-21',
+    doiOrUrl: '10.3390/bs16050719',
+  });
+  expect(
+    'Bab7',
+    sixAuthors.plain.includes('Moriuchi E, et al. 2026.') && !sixAuthors.plain.includes('Santoso B'),
+    '>5 authors truncates to first 5 + et al. (§7.2.1.1)',
+  );
+
+  // Patent (§7.2.5a)
+  const patent = formatBibliographyCSE({
+    id: 'r2',
+    type: 'patent',
+    authors: 'Ramadhan W, Santoso J',
+    year: '2025',
+    accessedDate: 'Mar 10',
+    title: 'Proses pembuatan surimi kering beku',
+    source: 'Institut Pertanian Bogor',
+    doiOrUrl: 'Paten Indonesia ID S000010062',
+  });
+  expect(
+    'Bab7',
+    patent.plain === 'Ramadhan W, Santoso J, penemu; Institut Pertanian Bogor. 2025 Mar 10. Proses pembuatan surimi kering beku. Paten Indonesia ID S000010062.',
+    `Patent format matches §7.2.5a (got: ${patent.plain})`,
+  );
+
+  // Newspaper without author -> title leads, never "Anonim" (§7.2.5c)
+  const newsNoAuthor = formatBibliographyCSE({
+    id: 'r3',
+    type: 'newspaper',
+    authors: '',
+    year: '2025',
+    volume: 'Jan 5',
+    title: 'Melepas Aceh dari ketergantungan',
+    source: 'Kompas',
+    issue: 'Fokus',
+    pages: '33 (kol. 1-7)',
+  });
+  expect(
+    'Bab7',
+    newsNoAuthor.plain.startsWith('Melepas Aceh dari ketergantungan. 2025 Jan 5.') && !/anonim/i.test(newsNoAuthor.plain),
+    `Newspaper without author leads with title (§7.2.5c)`,
+  );
+
+  // Legal document (§7.2.5f)
+  const legal = formatBibliographyCSE({
+    id: 'r4',
+    type: 'legal',
+    authors: '',
+    year: '2025',
+    title: 'Permen Pendidikan Tinggi, Sains, dan Teknologi Republik Indonesia Nomor 39 Tahun 2025 Tentang Penjaminan Mutu Pendidikan Tinggi',
+    source: '',
+  });
+  expect(
+    'Bab7',
+    legal.plain.endsWith('Tentang Penjaminan Mutu Pendidikan Tinggi. 2025.'),
+    `Legal document format matches §7.2.5f (got: ${legal.plain})`,
+  );
+}
+
 async function main() {
   await runAdversarialEdgeCaseTests();
   await runCheckerSymmetryTests();
   runKbbiTests();
   await runZoteroMendeleyAndOmmlTests();
   await runAll16TemplatesRoundTripTests();
+  runBab7BibliographyTests();
 
   const workspaceRoot = path.resolve(__dirname, '../..');
   await runOptionalGoldenFileTest(

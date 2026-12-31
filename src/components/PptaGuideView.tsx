@@ -100,8 +100,8 @@ const FORMAT_SPEC_ROWS: { group: string; rule: string; detail: string }[] = [
   },
   {
     group: 'Ketentuan 2026',
-    rule: 'Dokumen Digital & Watermark',
-    detail: 'Repositori digital menggunakan latar sampul putih dengan watermark resmi IPB (opacity 50%) di sisi kiri. Cetak fisik bersifat opsional.',
+    rule: 'Dokumen Digital & Penanda Hak Cipta',
+    detail: 'Repositori digital menggunakan latar sampul putih dengan penanda hak cipta / watermark resmi IPB di sisi kiri halaman (sesuai Tabel 4 PPTA & templat resmi). Cetak fisik bersifat opsional.',
   },
   {
     group: 'Ketentuan 2026',
