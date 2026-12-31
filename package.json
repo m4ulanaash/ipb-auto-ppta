@@ -6,6 +6,7 @@
   "description": "IPB Auto PPTA — Auto-Formatter, Auto-Checker, dan Template Generator Tugas Akhir IPB University sesuai Pedoman Penyajian Tugas Akhir (PPTA)",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:engine": "tsx scripts/test-engine.ts"

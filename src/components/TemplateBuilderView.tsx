@@ -4,7 +4,6 @@ import { saveAs } from 'file-saver';
 import {
   Check,
   Copy,
-  Download,
   FileDown,
   FileUp,
   Loader2,
@@ -23,6 +22,7 @@ import {
 import {
   PptaTemplateData,
   generatePptaTemplateDocx,
+  generateSingleChapterDocx,
   getBlankTemplateData,
   getDefaultChaptersForTemplate,
   getDefaultTemplateData,
@@ -109,6 +109,7 @@ export const TemplateBuilderView: React.FC = () => {
   const [showSup3, setShowSup3] = useState(() => Boolean(data.supervisor3Name?.trim()));
 
   const [downloadingDocx, setDownloadingDocx] = useState(false);
+  const [exportingChapterId, setExportingChapterId] = useState<string | null>(null);
   const [downloadingLatex, setDownloadingLatex] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -208,6 +209,22 @@ export const TemplateBuilderView: React.FC = () => {
       saveAs(blob, buildSmartFileName(data, 'docx'));
     } finally {
       setDownloadingDocx(false);
+    }
+  };
+
+  const handleDownloadSingleChapter = async (chapterId: string, roman: string, title: string) => {
+    setExportingChapterId(chapterId);
+    try {
+      const blob = await generateSingleChapterDocx(data, chapterId);
+      const safeTitle = title
+        .replace(/[^A-Za-z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '_')
+        .slice(0, 36);
+      saveAs(blob, `Bab_${roman}_${safeTitle || 'Mandiri'}_PPTA_IPB_2026.docx`);
+      flashStatus(`Bab ${roman} berhasil diunduh sebagai .docx mandiri.`);
+    } finally {
+      setExportingChapterId(null);
     }
   };
 
@@ -1681,37 +1698,53 @@ export const TemplateBuilderView: React.FC = () => {
                 <div className="space-y-6">
                   {data.chapters.map((ch, chIdx) => (
                     <div key={ch.id} className="space-y-3 border-b border-slate-200 pb-5 last:border-b-0">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-[14px] font-bold text-slate-900">
                           {ch.roman} {ch.title}
                         </h3>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setData((prev) => ({
-                              ...prev,
-                              chapters: prev.chapters.map((c, idx) =>
-                                c.id !== ch.id
-                                  ? c
-                                  : {
-                                      ...c,
-                                      subchapters: [
-                                        ...c.subchapters,
-                                        {
-                                          id: `sub-${Date.now()}`,
-                                          number: `${idx + 1}.${c.subchapters.length + 1}`,
-                                          title: isEn ? 'New Subchapter' : 'Subbab Baru',
-                                          body: '',
-                                        },
-                                      ],
-                                    },
-                              ),
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0B2545] hover:underline"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> Tambah subbab
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            disabled={exportingChapterId === ch.id}
+                            onClick={() => handleDownloadSingleChapter(ch.id, ch.roman, ch.title)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11.5px] font-medium text-slate-700 transition hover:border-slate-300 hover:bg-white disabled:opacity-50"
+                            title="Unduh bab ini saja sebagai file .docx sesuai format PPTA 2026"
+                          >
+                            {exportingChapterId === ch.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <FileDown className="h-3 w-3" />
+                            )}
+                            Unduh Bab (.docx)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c, idx) =>
+                                  c.id !== ch.id
+                                    ? c
+                                    : {
+                                        ...c,
+                                        subchapters: [
+                                          ...c.subchapters,
+                                          {
+                                            id: `sub-${Date.now()}`,
+                                            number: `${idx + 1}.${c.subchapters.length + 1}`,
+                                            title: isEn ? 'New Subchapter' : 'Subbab Baru',
+                                            body: '',
+                                          },
+                                        ],
+                                      },
+                                ),
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0B2545] hover:underline"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Tambah subbab
+                          </button>
+                        </div>
                       </div>
 
                       <div className="space-y-3">

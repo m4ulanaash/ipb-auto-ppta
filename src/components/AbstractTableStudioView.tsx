@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { saveAs } from 'file-saver';
 import {
   AlertCircle,
@@ -11,10 +11,10 @@ import {
   Copy,
   Download,
   FileText,
+  FileUp,
   Languages,
   Loader2,
   Plus,
-  Sparkles,
   Table2,
   Trash2,
 } from 'lucide-react';
@@ -23,9 +23,11 @@ import {
   ColumnAlign,
   PPTA_TABLE_PRESETS,
   PptaTableSpec,
+  TableInsertPosition,
   composeAbstract2026,
   generateAbstractOnlyDocx,
   generatePptaTableDocx,
+  injectPptaTableIntoExistingDocx,
   normalizeTableCaptionPpta,
   parseSpreadsheetPaste,
 } from '../engine/abstractAndTableGen';
@@ -152,6 +154,12 @@ export const AbstractTableStudioView: React.FC<AbstractTableStudioViewProps> = (
   const [pasteInput, setPasteInput] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [downloadingTbl, setDownloadingTbl] = useState(false);
+  const [injectPos, setInjectPos] = useState<TableInsertPosition>('after_hasil');
+  const [injectingTbl, setInjectingTbl] = useState(false);
+  const [injectFeedback, setInjectFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+  const injectInputRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadAbstractDocx = async () => {
     setDownloadingAbs(true);
@@ -405,6 +413,34 @@ ${notesHtml.join('\n')}
       saveAs(blob, `Tabel_${tableSpec.tableNumber.replace(/[^0-9.]/g, '') || '1'}_PPTA_IPB_2026.docx`);
     } finally {
       setDownloadingTbl(false);
+    }
+  };
+
+  const handleInjectTableToDocx = async (file: File | undefined) => {
+    if (!file) return;
+    setInjectingTbl(true);
+    setInjectFeedback(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const { blob, outputFileName, insertedNear } = await injectPptaTableIntoExistingDocx(
+        buf,
+        tableSpec,
+        injectPos,
+        file.name,
+      );
+      saveAs(blob, outputFileName);
+      setInjectFeedback({
+        type: 'ok',
+        text: `Tabel berhasil disisipkan (${insertedNear}) dan diunduh sebagai ${outputFileName}.`,
+      });
+    } catch (err) {
+      setInjectFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menyisipkan tabel ke file .docx.',
+      });
+    } finally {
+      setInjectingTbl(false);
+      if (injectInputRef.current) injectInputRef.current.value = '';
     }
   };
 
@@ -1186,6 +1222,50 @@ ${notesHtml.join('\n')}
                 )}
                 Unduh Word (.docx)
               </button>
+
+              <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                <div className="text-[11.5px] font-semibold text-slate-700">
+                  Sisipkan Langsung ke Naskah (.docx)
+                </div>
+                <select
+                  value={injectPos}
+                  onChange={(e) => setInjectPos(e.target.value as TableInsertPosition)}
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-700 focus:border-[#0B2545] focus:outline-none"
+                >
+                  <option value="after_hasil">Setelah Bab Hasil &amp; Pembahasan</option>
+                  <option value="after_metode">Setelah Bab Metode</option>
+                  <option value="before_daftar_pustaka">Sebelum Daftar Pustaka</option>
+                </select>
+                <input
+                  ref={injectInputRef}
+                  type="file"
+                  accept=".docx"
+                  className="hidden"
+                  onChange={(e) => handleInjectTableToDocx(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  disabled={injectingTbl}
+                  onClick={() => injectInputRef.current?.click()}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:border-[#0B2545] hover:text-[#0B2545] disabled:opacity-50"
+                >
+                  {injectingTbl ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FileUp className="h-3.5 w-3.5" />
+                  )}
+                  Pilih .docx &amp; Sisipkan Tabel
+                </button>
+                {injectFeedback && (
+                  <p
+                    className={`mt-2 text-[11.5px] leading-snug ${
+                      injectFeedback.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                    }`}
+                  >
+                    {injectFeedback.text}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>

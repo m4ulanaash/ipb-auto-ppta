@@ -18,6 +18,7 @@ import {
 import type { GuideTopicId } from './components/PptaGuideView';
 import type { ToolHubId } from './components/ToolsHubView';
 import type { TutorialAudioController } from './components/TutorialView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { WelcomeTargetTab, WelcomeView } from './components/WelcomeView';
 import { TUTORIAL_CHAPTERS, TutorialTargetTab } from './data/tutorialChapters';
 
@@ -505,45 +506,47 @@ export const App: React.FC = () => {
           }`}
         >
           <div key={activeTab} className="animate-view-in">
-            <Suspense
-              fallback={
-                <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
-                  <span className="text-[13px] font-medium">Memuat modul...</span>
-                </div>
-              }
-            >
-              {activeTab === 'workbench' && (
-                <DocumentWorkbenchView
-                  sharedDocx={sharedDocx}
-                  onSharedDocxChange={setSharedDocx}
-                />
-              )}
-              {activeTab === 'template' && <TemplateBuilderView />}
-              {activeTab === 'studio' && (
-                <ToolsHubView
-                  defaultTool={defaultTool}
-                  onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
-                  onOpenGuideTopic={(t) => {
-                    setGuideDefaultSubView('guide');
-                    setGuideDefaultTopic(t);
-                    navigateApp(false, 'guide');
-                  }}
-                />
-              )}
-              {activeTab === 'guide' && (
-                <GuideHubView
-                  audio={audioController}
-                  onJumpToFeature={handleJumpToFeature}
-                  defaultSubView={guideDefaultSubView}
-                  defaultTopic={guideDefaultTopic}
-                  onOpenTool={(tool) => {
-                    setDefaultTool(tool);
-                    navigateApp(false, 'studio');
-                  }}
-                />
-              )}
-            </Suspense>
+            <ErrorBoundary sectionName={currentNav.title}>
+              <Suspense
+                fallback={
+                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
+                    <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
+                    <span className="text-[13px] font-medium">Memuat modul...</span>
+                  </div>
+                }
+              >
+                {activeTab === 'workbench' && (
+                  <DocumentWorkbenchView
+                    sharedDocx={sharedDocx}
+                    onSharedDocxChange={setSharedDocx}
+                  />
+                )}
+                {activeTab === 'template' && <TemplateBuilderView />}
+                {activeTab === 'studio' && (
+                  <ToolsHubView
+                    defaultTool={defaultTool}
+                    onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
+                    onOpenGuideTopic={(t) => {
+                      setGuideDefaultSubView('guide');
+                      setGuideDefaultTopic(t);
+                      navigateApp(false, 'guide');
+                    }}
+                  />
+                )}
+                {activeTab === 'guide' && (
+                  <GuideHubView
+                    audio={audioController}
+                    onJumpToFeature={handleJumpToFeature}
+                    defaultSubView={guideDefaultSubView}
+                    defaultTopic={guideDefaultTopic}
+                    onOpenTool={(tool) => {
+                      setDefaultTool(tool);
+                      navigateApp(false, 'studio');
+                    }}
+                  />
+                )}
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </main>
 
