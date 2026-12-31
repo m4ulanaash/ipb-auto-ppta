@@ -101,7 +101,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ onEnterApp }) => {
               className="h-7 w-7 shrink-0 object-contain"
             />
             <span className="text-[14.5px] font-semibold tracking-[-0.015em] text-[#1b1e23] sm:text-[15px]">
-              IPB Auto PPTA
+              PPTA Kits
             </span>
           </div>
 

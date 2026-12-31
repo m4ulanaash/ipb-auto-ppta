@@ -1,9 +1,9 @@
 {
-  "name": "ipb-auto-ppta",
+  "name": "ppta-kit",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "IPB Auto PPTA — Auto-Formatter, Auto-Checker, dan Template Generator Tugas Akhir IPB University sesuai Pedoman Penyajian Tugas Akhir (PPTA)",
+  "description": "PPTA Kits — Auto-Formatter, Auto-Checker, dan Template Generator Tugas Akhir IPB University sesuai Pedoman Penyajian Tugas Akhir (PPTA)",
   "scripts": {
     "dev": "vite",
     "lint": "biome lint src scripts",

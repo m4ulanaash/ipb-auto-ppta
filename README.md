@@ -1,4 +1,4 @@
-# IPB Auto PPTA (Edisi 2026)
+# PPTA Kits (PPTA IPB Edisi 2026)
 
 Aplikasi web berbasis peramban (*100% client-side*) untuk memeriksa kepatuhan, merapikan format secara otomatis, dan menyusun naskah tugas akhir Microsoft Word (`.docx`) maupun paket LaTeX Overleaf (`.zip`) sesuai **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026**.
 
@@ -68,8 +68,8 @@ Pastikan **Node.js 18+** sudah terpasang.
 
 ```bash
 # 1. Kloning repositori
-git clone https://github.com/m4ulanaash/ipb-auto-ppta.git
-cd ipb-auto-ppta
+git clone https://github.com/m4ulanaash/ppta-kit.git
+cd ppta-kit
 
 # 2. Pasang dependensi
 npm install
