@@ -330,7 +330,7 @@ export const App: React.FC = () => {
               className="h-7 w-7 shrink-0 object-contain"
             />
             <span className="truncate text-[14.5px] font-semibold tracking-[-0.015em] text-[#1b1e23]">
-              PPTA Kits
+              PPTA Pilot
             </span>
           </button>
           <button
@@ -415,7 +415,7 @@ export const App: React.FC = () => {
 
           <div className="flex items-center gap-2 px-1.5 text-[11.5px] text-[#4c5056]/80">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0f766e]" />
-            <span>100% lokal di peramban</span>
+            <span>Aman · diproses di perangkat</span>
           </div>
         </div>
       </aside>
@@ -441,7 +441,7 @@ export const App: React.FC = () => {
                 className="h-6 w-6 object-contain"
               />
               <span className="text-[14px] font-semibold tracking-tight text-[#1b1e23]">
-                PPTA Kits
+                PPTA Pilot
               </span>
             </button>
           </div>
@@ -553,7 +553,7 @@ export const App: React.FC = () => {
         {/* Minimal Footer */}
         <footer className="border-t border-slate-200/60 bg-white/60 px-6 py-3">
           <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-1 text-[11.5px] text-slate-400 sm:flex-row">
-            <span>PPTA Kits · PPTA IPB 2026</span>
+            <span>PPTA Pilot · PPTA IPB 2026</span>
             <a
               href="https://ipb.link/pengesahan-tugasakhir"
               target="_blank"

@@ -1,9 +1,9 @@
 {
-  "name": "ppta-kit",
+  "name": "ppta-pilot",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "PPTA Kits — Auto-Formatter, Auto-Checker, dan Template Generator Tugas Akhir IPB University sesuai Pedoman Penyajian Tugas Akhir (PPTA)",
+  "description": "PPTA Pilot — Auto-Formatter, Auto-Checker, dan Template Generator Tugas Akhir IPB University sesuai Pedoman Penyajian Tugas Akhir (PPTA)",
   "scripts": {
     "dev": "vite",
     "lint": "biome lint src scripts",
