@@ -245,6 +245,17 @@ function listEntryParagraph(
 
 // ==================== PUZZLE BLOCK BUILDERS ====================
 
+function formatAuthorNamesUpper(ctx: BlockBuildContext): string {
+  const { data, tpl } = ctx;
+  if (tpl.isGroup && data.groupMembers.length > 0) {
+    const names = data.groupMembers
+      .map((m) => m.name.trim().toUpperCase())
+      .filter(Boolean);
+    if (names.length > 0) return names.join(', ');
+  }
+  return data.authorName.toUpperCase();
+}
+
 export function buildCoverBlock(ctx: BlockBuildContext): DocBlock {
   const { data, isEn, tpl, workTitle, primaryTitle, facultyDisplay, logoBytes } = ctx;
   const authorLines: Paragraph[] = tpl.isGroup
@@ -501,6 +512,7 @@ export function buildHighlightsBlock(
   overrides?: Partial<Pick<DocBlock, 'breakPolicy' | 'pageNumberMode'>>,
 ): DocBlock {
   const { data, isEn, absTitleId, absTitleEn, supListId, supListEn } = ctx;
+  const authorUpper = formatAuthorNamesUpper(ctx);
   const primaryPoints = (isEn ? data.highlightsEn : data.highlightsId).filter((h) => h.trim());
   const secondaryPoints = (isEn ? data.highlightsId : data.highlightsEn).filter((h) => h.trim());
 
@@ -513,7 +525,7 @@ export function buildHighlightsBlock(
       alignment: AlignmentType.BOTH,
       spacing: { after: 120, line: 240 },
       children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
+        pptaTextRun(`${authorUpper}. `, { sizePt: 12, bold: true }),
         pptaTextRun(
           isEn
             ? `${absTitleEn}. Supervised by ${supListEn}.`
@@ -543,7 +555,7 @@ export function buildHighlightsBlock(
             alignment: AlignmentType.BOTH,
             spacing: { after: 120, line: 240 },
             children: [
-              pptaTextRun(`${data.authorName.toUpperCase()}. `, {
+              pptaTextRun(`${authorUpper}. `, {
                 sizePt: 12,
                 bold: true,
                 italics: true,
@@ -661,6 +673,7 @@ export function buildAbstractPairedBlock(
   overrides?: Partial<Pick<DocBlock, 'breakPolicy' | 'pageNumberMode'>>,
 ): DocBlock {
   const { data, isEn, absTitleId, absTitleEn, supListId, supListEn, sortedKwId, sortedKwEn } = ctx;
+  const authorUpper = formatAuthorNamesUpper(ctx);
   const render = (opts?: { pageBreakBefore?: boolean }): DocChild[] => [
     majorHeading(isEn ? 'ABSTRACT' : 'ABSTRAK', {
       includeInToc: false,
@@ -670,7 +683,7 @@ export function buildAbstractPairedBlock(
       alignment: AlignmentType.BOTH,
       spacing: { after: 120, line: 240 },
       children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, { sizePt: 12, bold: true }),
+        pptaTextRun(`${authorUpper}. `, { sizePt: 12, bold: true }),
         pptaTextRun(
           isEn
             ? `${absTitleEn}. Supervised by ${supListEn}.`
@@ -698,7 +711,7 @@ export function buildAbstractPairedBlock(
       alignment: AlignmentType.BOTH,
       spacing: { after: 120, line: 240 },
       children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, {
+        pptaTextRun(`${authorUpper}. `, {
           sizePt: 12,
           bold: true,
           italics: true,
@@ -746,6 +759,7 @@ export function buildSummaryBlock(
   overrides?: Partial<Pick<DocBlock, 'breakPolicy' | 'pageNumberMode'>>,
 ): DocBlock {
   const { data, isEn, absTitleId, absTitleEn, supListId, supListEn, sortedKwId, sortedKwEn } = ctx;
+  const authorUpper = formatAuthorNamesUpper(ctx);
   const isItalic = which === 'secondary';
   const showEnglish = (isEn && which === 'primary') || (!isEn && which === 'secondary');
   const heading = showEnglish ? 'SUMMARY' : 'RINGKASAN';
@@ -759,7 +773,7 @@ export function buildSummaryBlock(
       alignment: AlignmentType.BOTH,
       spacing: { after: 160, line: 240 },
       children: [
-        pptaTextRun(`${data.authorName.toUpperCase()}. `, {
+        pptaTextRun(`${authorUpper}. `, {
           sizePt: 12,
           bold: true,
           italics: isItalic,
@@ -860,7 +874,37 @@ export function buildApprovalBlock(
   ctx: BlockBuildContext,
   overrides?: Partial<Pick<DocBlock, 'breakPolicy'>>,
 ): DocBlock {
-  const { data, isEn, workTitleCase, primaryTitle, hasSecondSup, hasThirdSup } = ctx;
+  const { data, isEn, tpl, workTitleCase, primaryTitle, hasSecondSup, hasThirdSup } = ctx;
+  const isGroup = Boolean(tpl.isGroup && data.groupMembers.length > 0);
+  const nameParagraphs = isGroup
+    ? data.groupMembers.map(
+        (m, idx) =>
+          new Paragraph({
+            spacing: { after: idx === data.groupMembers.length - 1 ? 80 : 40, line: 240 },
+            children: [pptaTextRun(`${idx + 1}. ${m.name}`, { sizePt: 12 })],
+          }),
+      )
+    : [
+        new Paragraph({
+          spacing: { after: 80, line: 240 },
+          children: [pptaTextRun(data.authorName, { sizePt: 12 })],
+        }),
+      ];
+  const nimParagraphs = isGroup
+    ? data.groupMembers.map(
+        (m, idx) =>
+          new Paragraph({
+            spacing: { after: idx === data.groupMembers.length - 1 ? 160 : 40, line: 240 },
+            children: [pptaTextRun(`${idx + 1}. ${m.nim}`, { sizePt: 12 })],
+          }),
+      )
+    : [
+        new Paragraph({
+          spacing: { after: 160, line: 240 },
+          children: [pptaTextRun(data.nim, { sizePt: 12 })],
+        }),
+      ];
+
   const children: DocChild[] = [
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -929,12 +973,7 @@ export function buildApprovalBlock(
             new TableCell({
               borders: NO_BORDERS,
               width: { size: 73, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 80, line: 240 },
-                  children: [pptaTextRun(data.authorName, { sizePt: 12 })],
-                }),
-              ],
+              children: nameParagraphs,
             }),
           ],
         }),
@@ -963,12 +1002,7 @@ export function buildApprovalBlock(
             new TableCell({
               borders: NO_BORDERS,
               width: { size: 73, type: WidthType.PERCENTAGE },
-              children: [
-                new Paragraph({
-                  spacing: { after: 160, line: 240 },
-                  children: [pptaTextRun(data.nim, { sizePt: 12 })],
-                }),
-              ],
+              children: nimParagraphs,
             }),
           ],
         }),
@@ -1536,24 +1570,61 @@ export function buildAppendicesBlock(ctx: BlockBuildContext): DocBlock {
 }
 
 export function buildBiographyBlock(ctx: BlockBuildContext): DocBlock {
-  const { data, isEn, lineVal } = ctx;
+  const { data, isEn, tpl, lineVal } = ctx;
+  const isGroup = Boolean(tpl.isGroup && data.groupMembers.length > 0);
   return {
     id: 'biography',
     label: 'Riwayat Hidup',
     breakPolicy: 'section_next',
     pageNumberMode: 'arabic_continue',
     hideFirstPageNumber: true,
-    render: (opts) => [
-      majorHeading(isEn ? 'BIOGRAPHY' : 'RIWAYAT HIDUP', {
-        includeInToc: true,
-        pageBreakBefore: opts?.pageBreakBefore,
-      }),
-      ...data.biography
-        .split(/\n+/)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .map((p) => bodyParagraph(p, lineVal, true)),
-    ],
+    render: (opts) => {
+      const children: DocChild[] = [
+        majorHeading(isEn ? 'BIOGRAPHY' : 'RIWAYAT HIDUP', {
+          includeInToc: true,
+          pageBreakBefore: opts?.pageBreakBefore,
+        }),
+      ];
+
+      if (isGroup) {
+        const bioParts = data.biography
+          .split(/\n\s*---+\s*\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        data.groupMembers.forEach((m, idx) => {
+          children.push(
+            new Paragraph({
+              alignment: AlignmentType.LEFT,
+              keepNext: true,
+              keepLines: true,
+              spacing: { before: idx === 0 ? 120 : 360, after: 120, line: lineVal },
+              children: [
+                pptaTextRun(
+                  `${isEn ? 'Author' : 'Penulis'} ${idx + 1}: ${m.name} (${m.nim})`,
+                  { sizePt: 12, bold: true },
+                ),
+              ],
+            }),
+          );
+          const memberBio =
+            bioParts[idx] ||
+            (idx === 0 && bioParts.length === 1
+              ? bioParts[0]
+              : isEn
+                ? `[Write brief biography for ${m.name} (${m.nim}) here.]`
+                : `[Tulis riwayat hidup singkat ${m.name} (${m.nim}) di sini.]`);
+          for (const p of memberBio.split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
+            children.push(bodyParagraph(p, lineVal, true));
+          }
+        });
+      } else {
+        for (const p of data.biography.split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
+          children.push(bodyParagraph(p, lineVal, true));
+        }
+      }
+
+      return children;
+    },
   };
 }
 

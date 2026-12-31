@@ -63,6 +63,22 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
   - Menerapkan sistem tipografi **Public Sans**, palet kontras terukur berbasis IPB Navy (`#0B2545`), sidebar editorial Deep IPB Navy, tombol taktil `.ts-button`, permukaan kertas `.folio-sheet`, spesimen halaman A4 interaktif (*Sebelum/Sesudah*) pada layar awal **Periksa & Rapikan**, serta cetak biru sampul *live* pada layar pilih templat **Buat Baru**.
   - Menambahkan modal konfirmasi pengosongan draf (pilihan *Kosongkan Bagian Ini Saja* atau *Kosongkan Semua*) serta merapikan pemilihan *Jenis Tugas Akhir* dan *Bahasa* tepat di atas area unggah dokumen.
 
+### Fase 6: Engine Checker/Formatter Modular, KBBI VI Offline, WASM PDF 1:1, Proteksi Zotero/OMML, & Test Suite (85/85)
+- **Refaktor Engine Modular:**
+  - Memecah auditor menjadi pipeline 4 tahap di `src/engine/checker/` (`docxExtractor.ts`, `sectionSegmenter.ts`, 8 modul domain `01-layoutAndPaging.ts` s.d. `08-structureAndVolume.ts`, dan `mergeReport.ts`).
+  - Memecah formatter menjadi modul fokus di `src/engine/formatter/` (`index.ts`, `tableAndStylesFixer.ts`, `textFixers.ts`, `xmlRunHelpers.ts`, `plainTextFormatter.ts`, `types.ts`).
+- **Spellchecker KBBI VI Offline & Pratinjau PDF 1:1 Lokal (WASM):**
+  - Menambahkan pemeriksa ejaan KBBI Edisi VI lokal ([src/engine/kbbiSpellchecker.ts](src/engine/kbbiSpellchecker.ts) + `public/data/kbbi-v6-lema.txt`, 118.512 lema, tanpa API eksternal).
+  - Menambahkan pratinjau cetak PDF 1:1 lokal berbasis LibreOffice WASM / ZetaJS + `pdfjs-dist` ([src/engine/wasmPdfConverter.ts](src/engine/wasmPdfConverter.ts), [src/components/WasmPdfPreviewPane.tsx](src/components/WasmPdfPreviewPane.tsx)) lengkap dengan header COOP/COEP di `vite.config.ts` & `vercel.json`.
+- **Proteksi Sitasi Hidup Zotero/Mendeley & Persamaan Matematika OMML:**
+  - Menambahkan `collectProtectedFieldRuns`, `isFieldControlRun`, `getEditableTextNodes`, `getStyleableRuns`, dan `isDisplayMathParagraph` di `src/engine/xmlUtils.ts` & `src/engine/formatter/xmlRunHelpers.ts` agar field Zotero/Mendeley (`<w:fldChar>`, `<w:instrText>`, `<w:fldSimple>`) serta persamaan `<m:oMath>`/`<m:oMathPara>` tidak ter-mutate saat perapihan otomatis.
+- **Penyempurnaan `ta_kelompok` & Transparansi UI:**
+  - Melengkapi `ta_kelompok` di `src/engine/pptaBlocks.ts`: seluruh nama anggota kelompok kini tampil di Sampul, Pernyataan (*"kami"*), Sorotan, Abstrak/Ringkasan, Lembar Pengesahan (Nama & NIM bernomor), serta subbagian Riwayat Hidup per anggota.
+  - Menambahkan catatan jujur di UI untuk pemasangan manual Watermark resmi IPB dan pemeriksaan ulang penomoran halaman Romawi→Arab di Microsoft Word.
+- **Automated Engine Test Suite & Optimasi Bundle:**
+  - Menambahkan [scripts/test-engine.ts](scripts/test-engine.ts) (`npm run test:engine`) dengan **85 assertion lulus (0 gagal)** mencakup uji anti-destruksi, idempotency, simetri checker, KBBI VI, proteksi Zotero/Mendeley & OMML, serta *round-trip* seluruh 16 templat resmi.
+  - Menghapus dead code (`AutoCheckerView.tsx`, `AutoFormatterView.tsx`) serta menerapkan `React.lazy()` + `manualChunks` sehingga entry bundle JS turun dari ~972 KB menjadi ~40 KB (~12 KB gzip).
+
 ---
 
 ## 2. Peta Arsitektur Engine
@@ -70,28 +86,31 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
 | Modul | Tanggung Jawab |
 |---|---|
 | `src/engine/pptaRules.ts` | Spesifikasi konstanta PPTA 2026 (A4, margin, 15 warna fakultas, 16 templat, Suplemen 3/7/8/9, formatter CSE). |
-| `src/engine/xmlUtils.ts` | Utilitas DOM OOXML (`parseXml`, `serializeXml`, `classifyParagraph`, `isListParagraph`, `isInsideTable`). |
+| `src/engine/xmlUtils.ts` | Utilitas DOM OOXML (`parseXml`, `serializeXml`, `classifyParagraph`, deteksi textbox, math OMML, dan field). |
 | `src/engine/pdfDocxSanitizer.ts` | **Jalur khusus file konversi PDF → Word:** deteksi multi-section PDF, kompensasi indent (`left >= hanging`), sinkronisasi *left tab-stop*, clamp *right tab-stop*, normalisasi tabel. |
-| `src/engine/pptaFormatter.ts` | **Engine utama Auto-Formatter** (`.docx` in-place & Markdown → `.docx`), run coalescing, auto-italic `et al.`, tabel terbuka Suplemen 5, Suplemen 4/9, EYD V, & laporan diff. |
-| `src/engine/pptaChecker.ts` | Auditor kepatuhan 18 parameter (termasuk pembacaan DPI biner PNG/JPEG & cross-check sitasi ↔ pustaka). |
-| `src/engine/pptaBlocks.ts` | Kumpulan blok modular per bagian dokumen, resep per jalur tugas akhir, dan komposer deterministik `composeBlocksIntoSections`. |
+| `src/engine/checker/` | **Auditor 4 tahap & 8 modul domain** (`docxExtractor`, `sectionSegmenter`, `01`–`08`, `mergeReport`) untuk 18 parameter + resolusi 300 DPI + cross-check sitasi. |
+| `src/engine/formatter/` | **Engine utama Auto-Formatter modular** (`.docx` in-place & Markdown → `.docx`), run coalescing, proteksi Zotero/Mendeley/OMML, auto-italic `et al.`, tabel terbuka Suplemen 5, Suplemen 4/9, EYD V, & laporan diff. |
+| `src/engine/kbbiSpellchecker.ts` | Pemeriksa ejaan KBBI Edisi VI lokal (118.512 lema) + saran koreksi Damerau-Levenshtein. |
+| `src/engine/wasmPdfConverter.ts` | Konverter lokal `.docx` → PDF 1:1 berbasis LibreOffice WASM (ZetaJS) dengan Cache API. |
+| `src/engine/pptaBlocks.ts` | Kumpulan blok modular per bagian dokumen, resep per jalur tugas akhir (termasuk `ta_kelompok`), dan komposer deterministik `composeBlocksIntoSections`. |
 | `src/engine/pptaGenerator.ts` | Orkestrator pembuatan dokumen `.docx` untuk 16 templat, post-processing XML (`mirrorMargins` & TOC), serta ekspor 1 bab mandiri (`generateSingleChapterDocx`). |
 | `src/engine/latexExporter.ts` | Ekspor paket `.zip` siap kompilasi Overleaf (`biblatex` + `biber`). |
-| `src/components/DiffReviewPanel.tsx`, `DocxVisualCompareView.tsx`, & `AnnotatedDocxPreview.tsx` | UI Review perubahan teks/layout/18-parameter, Pratinjau Cetak Side-by-Side `.docx`, dan Pratinjau Anotasi Interaktif. |
+| `scripts/test-engine.ts` | Automated test suite (`npm run test:engine`) dengan 85 assertion (anti-destruksi, idempotency, KBBI VI, Zotero/OMML, & round-trip 16 templat). |
+| `src/components/DiffReviewPanel.tsx`, `DocxVisualCompareView.tsx`, `AnnotatedDocxPreview.tsx`, & `WasmPdfPreviewPane.tsx` | UI Review perubahan teks/layout/18-parameter, Pratinjau Cetak Side-by-Side `.docx`, Pratinjau Anotasi Interaktif, dan Pratinjau PDF 1:1 WASM. |
 
 ---
 
 ## 3. Known Bugs, Limitasi, & Backlog Terbuka (Siap untuk Kontributor!)
 
-### Prioritas Tinggi (P0: Belum Diimplementasikan / Belum Dites Penuh)
-1. **Belum Diuji pada File `.docx` Microsoft Word Asli (Native):**
-   - Seluruh uji lapangan intensif sejauh ini baru menggunakan contoh naskah hasil konversi PDF → Word. Perlu koleksi sampel `.docx` asli buatan mahasiswa (Skripsi, Tesis, Proposal, Laporan dengan TOC Word aktif, equation OMML, footnotes, & tabel kompleks) untuk menguji *edge cases* jalur native.
+### Prioritas Tinggi (P0: Fokus Uji Lapangan & Fitur v1.1)
+1. **Uji Lapangan pada Koleksi `.docx` Microsoft Word & Google Docs Asli Mahasiswa:**
+   - Suite otomatis (`scripts/test-engine.ts`) sudah menguji proteksi Zotero/Mendeley, OMML, flowchart textbox, dan round-trip 16 templat. Langkah berikutnya adalah *closed beta* dengan 10–20 naskah asli mahasiswa lintas prodi (Skripsi, Tesis, Proposal) yang dibuka langsung di Microsoft Word untuk menjaring *edge cases* nyata.
 2. **Penomoran Halaman Mirror In-Place (Romawi → Arab) di `formatDocxToPpta`:**
-   - Auto-Formatter saat ini belum membuat/menimpa `word/header*.xml`, `evenAndOddHeaders`, pemisahan section Romawi (`Sorotan`–`Daftar Lampiran`) ke Arab (`I PENDAHULUAN`), maupun `<w:type w:val="oddPage"/>` pada Lembar Pengesahan di file `.docx` eksisting.
+   - Auto-Formatter saat ini belum membuat/menimpa `word/header*.xml`, `evenAndOddHeaders`, pemisahan section Romawi (`Sorotan`–`Daftar Lampiran`) ke Arab (`I PENDAHULUAN`), maupun `<w:type w:val="oddPage"/>` pada Lembar Pengesahan di file `.docx` eksisting (UI kini menampilkan catatan pengingat di `DiffReviewPanel`).
 3. **Embed Watermark Resmi IPB (Opacity 50%, Sisi Kiri) ke `.docx`:**
-   - Kebijakan Digital-First PPTA 2026 mewajibkan watermark resmi IPB (`https://ipb.link/pengesahan-tugasakhir`) di sisi kiri setiap lembar. Saat ini opsi *Digital Watermark* di UI baru bersifat pratinjau visual dan belum ditanam ke `word/header*.xml` pada file output.
-4. **Penyesuaian Detail `ta_kelompok` di Generator:**
-   - Resep `kolokium_sempro` dan `makalah_semhas` sudah terpisah di `pptaBlocks.ts`. Khusus `ta_kelompok`, array `groupMembers` saat ini baru diterapkan di halaman Sampul (belum mengubah Pernyataan *"kami"*, multi-Kaprodi, dan `RIWAYAT HIDUP (MAHASISWA 1..n)`).
+   - Opsi *Digital (Latar Putih)* saat ini menampilkan catatan manual di UI (unduh aset dari `ipb.link/pengesahan-tugasakhir`) dan belum menanam gambar watermark langsung ke `word/header*.xml` pada file output.
+4. **Verifikasi Deploy Live COOP/COEP (Vercel) untuk WASM PDF Preview:**
+   - Memastikan header COOP/COEP di `vercel.json` berjalan mulus di produksi bersama ZetaOffice CDN (~51 MB cache lokal), Crossref API, terjemahan, dan media tutorial.
 
 ### Prioritas Menengah (P1: Verifikasi Buku Utama & Peningkatan Kualitas)
 5. **Tipe Daftar Pustaka Khusus PPTA Bab VII §7.2.5 (Menunggu Web `dtptp.ipb.ac.id` Normal):**
@@ -107,16 +126,13 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
    - Gaya `biblatex` CSE 9th yang lebih mendekati IPB di `latexExporter.ts` (saat ini masih `style=authoryear` standar + `\nocite{*}`).
 
 ### Prioritas Rendah / Hygiene (P2)
-8. **Tombol UI Ekspor Per Bab Mandiri:**
-   - Fungsi `generateSingleChapterDocx` di `src/engine/pptaGenerator.ts` sudah siap digunakan; tinggal menambahkan tombol unduh per bab di UI Buat Templat.
-9. **Automated Test Suite (`scripts/test-engine.ts`):**
-   - `package.json` memiliki skrip `"test:engine": "tsx scripts/test-engine.ts"` namun folder `scripts/` belum ada. Sangat disarankan membuat *golden test suite* yang menjalankan `checkDocxCompliance` dan `formatDocxToPpta` pada **18 templat `.dotx` resmi IPB** serta sampel dokumen nyata.
-9. **Menghubungkan Dead Code ke UI:**
-   - `injectPptaTableIntoExistingDocx` di `src/engine/abstractAndTableGen.ts` dan lampiran `data.tables` di `TemplateBuilderView.tsx` sudah ada di engine tapi belum memiliki tombol UI.
-10. **Optimasi Ukuran Repo & Bundle:**
-    - `public/video/` (~18,8 MB) dan `public/audio/` (~11,2 MB) masuk langsung ke Git; pertimbangkan Git LFS atau CDN/Release asset.
-    - Bundle JS utama ~1 MB (`docx` + `docx-preview` + `jszip`) bisa di-code-split via dynamic `import()` per tab.
-    - API terjemahan di `src/engine/translator.ts` memakai endpoint Google GTX tidak resmi (rentan rate-limit/CORS).
+8. **Tombol UI Ekspor Per Bab Mandiri & Injeksi Tabel:**
+   - Fungsi `generateSingleChapterDocx` di `src/engine/pptaGenerator.ts` dan `injectPptaTableIntoExistingDocx` di `src/engine/abstractAndTableGen.ts` sudah siap di engine; tinggal menambahkan tombol UI.
+9. **Modularisasi `TemplateBuilderView.tsx` (~104 KB):**
+   - Memecah `src/components/TemplateBuilderView.tsx` per tahap wizard agar lebih mudah dirawat bersama tanpa *merge conflict*.
+10. **Optimasi Media Repo & API Terjemahan:**
+    - `public/video/` (~19,7 MB) dan `public/audio/` (~11,2 MB) masuk langsung ke Git; pertimbangkan memindahkan ke CDN / GitHub Release asset.
+    - API terjemahan di `src/engine/translator.ts` memakai endpoint Google GTX tidak resmi + fallback MyMemory (rentan rate-limit/CORS).
 
 ---
 

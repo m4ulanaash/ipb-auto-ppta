@@ -57,6 +57,8 @@ import {
   ensurePreserveSpace,
   fixCaptionPreservingRuns,
   fixSubheadingNumberingPreservingRuns,
+  getEditableTextNodes,
+  getStyleableRuns,
   isCodeOrMathParagraph,
   isTableFootnoteParagraph,
   isTocLikeParagraph,
@@ -527,7 +529,7 @@ export async function formatDocxToPpta(
     }
 
     const pPr = getOrCreateWChild(doc, p, 'pPr', true);
-    let runs = getElementsByWName(p, 'r');
+    let runs = getStyleableRuns(p);
 
     if (
       preserveLayoutMode === 'meta_left' &&
@@ -598,7 +600,7 @@ export async function formatDocxToPpta(
     }
 
     if (preserveLayoutMode === 'none' && role === 'bibliography' && options.fixBibliographySup9 !== false) {
-      const tNodes = getElementsByWName(p, 't');
+      const tNodes = getEditableTextNodes(p);
       let bibFixCount = 0;
       for (const tNode of tNodes) {
         const val = tNode.textContent || '';
@@ -619,13 +621,13 @@ export async function formatDocxToPpta(
         const itCount = italicizeEtAlInParagraph(doc, p);
         if (itCount > 0) {
           changes.etAlItalicized += itCount;
-          runs = getElementsByWName(p, 'r');
+          runs = getStyleableRuns(p);
         }
       }
     }
 
     if (preserveLayoutMode === 'none' && role === 'body' && !inBibliography) {
-      const tNodes = getElementsByWName(p, 't');
+      const tNodes = getEditableTextNodes(p);
       const effectiveLang: DocumentLanguage = inForeignAbstract
         ? options.language === 'id'
           ? 'en'
@@ -683,7 +685,7 @@ export async function formatDocxToPpta(
         const itCount = italicizeEtAlInParagraph(doc, p);
         if (itCount > 0) {
           changes.etAlItalicized += itCount;
-          runs = getElementsByWName(p, 'r');
+          runs = getStyleableRuns(p);
         }
       }
 
@@ -831,7 +833,7 @@ export async function formatDocxToPpta(
       if (preserveLayoutMode === 'approval' && pdfInfo.isPdfConverted) {
         didSplitApprovalLine = splitGluedApprovalLecturerLine(doc, p);
         if (didSplitApprovalLine) {
-          runs = getElementsByWName(p, 'r');
+          runs = getStyleableRuns(p);
           paraTags.add('format');
           paraFixDetails.push('Baris jabatan & nama dosen dipisah rapi ke baris baru');
         }

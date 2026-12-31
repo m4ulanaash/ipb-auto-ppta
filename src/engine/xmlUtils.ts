@@ -124,6 +124,90 @@ export function isInsideTextbox(el: Element): boolean {
   return false;
 }
 
+/**
+ * Returns true if the element sits inside a nested textbox, drawing, VML pict, or mc:Fallback
+ * relative to an ancestor paragraph (stopAt).
+ */
+export function isInsideNestedBox(el: Element, stopAt?: Element): boolean {
+  let curr: Node | null = el.parentNode;
+  while (curr && curr !== stopAt) {
+    if (curr.nodeType === 1) {
+      const tag = (curr as Element).localName;
+      if (
+        tag === 'txbxContent' ||
+        tag === 'textbox' ||
+        tag === 'Fallback' ||
+        tag === 'pict' ||
+        tag === 'drawing'
+      ) {
+        return true;
+      }
+    }
+    curr = curr.parentNode;
+  }
+  return false;
+}
+
+/**
+ * Returns true if the element is inside a native Word OMML math equation (<m:oMath> / <m:oMathPara>).
+ */
+export function isInsideMath(el: Element, stopAt?: Element): boolean {
+  let curr: Node | null = el.parentNode;
+  while (curr && curr !== stopAt) {
+    if (curr.nodeType === 1) {
+      const tag = (curr as Element).localName;
+      if (tag === 'oMath' || tag === 'oMathPara') return true;
+    }
+    curr = curr.parentNode;
+  }
+  return false;
+}
+
+/**
+ * Returns true if a paragraph contains any native Word OMML equation (<m:oMath> / <m:oMathPara>).
+ */
+export function hasMathElement(p: Element): boolean {
+  const all = p.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const tag = all[i].localName;
+    if (tag === 'oMath' || tag === 'oMathPara') return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if a paragraph is a display equation block (contains <m:oMathPara>, or contains
+ * <m:oMath> with no body prose other than an optional equation number like "(1)" or "(2.3)").
+ */
+export function isDisplayMathParagraph(p: Element, trimmedNonMathText: string): boolean {
+  const all = p.getElementsByTagName('*');
+  let hasOMath = false;
+  for (let i = 0; i < all.length; i++) {
+    const tag = all[i].localName;
+    if (tag === 'oMathPara') return true;
+    if (tag === 'oMath') hasOMath = true;
+  }
+  if (!hasOMath) return false;
+  return (
+    trimmedNonMathText === '' ||
+    /^[\(\[]?\d+(?:\.\d+)*[a-z]?[\)\]]?$/i.test(trimmedNonMathText)
+  );
+}
+
+/**
+ * Returns true if the element is inside a Word <w:fldSimple> field (e.g. Zotero/Mendeley/Citation/REF).
+ */
+export function isInsideSimpleField(el: Element, stopAt?: Element): boolean {
+  let curr: Node | null = el.parentNode;
+  while (curr && curr !== stopAt) {
+    if (curr.nodeType === 1 && (curr as Element).localName === 'fldSimple') {
+      return true;
+    }
+    curr = curr.parentNode;
+  }
+  return false;
+}
+
 export function isListParagraph(p: Element): boolean {
   const pPr = getDirectChildByLocalName(p, 'pPr');
   if (!pPr) return false;

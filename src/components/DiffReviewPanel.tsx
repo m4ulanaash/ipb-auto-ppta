@@ -339,6 +339,15 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
           </div>
         </div>
 
+        {/* Honest Post-Download Reminder for In-Place .docx Formatting */}
+        {originalBuffer && (
+          <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 py-1.5 text-[11.5px] leading-relaxed text-slate-600">
+            <span className="font-semibold text-slate-700">Catatan akhir di Word:</span> periksa
+            ulang penomoran halaman bolak-balik (Romawi ke Arab) serta paritas Lembar Pengesahan.
+            Sitasi hidup Zotero/Mendeley dan rumus persamaan matematika dipertahankan utuh.
+          </div>
+        )}
+
         {/* Sub-Tabs Navigation */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3">
           <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-200/60 p-1">

@@ -1052,6 +1052,15 @@ export const TemplateBuilderView: React.FC = () => {
                             Cetak Warna ({faculty.coverColorName})
                           </option>
                         </select>
+                        {data.presentationMode === 'digital_watermark' && (
+                          <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                            Watermark resmi IPB dipasang manual di header Word (aset resmi:{' '}
+                            <span className="font-medium text-slate-700">
+                              ipb.link/pengesahan-tugasakhir
+                            </span>
+                            ).
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[12px] font-semibold text-slate-700">

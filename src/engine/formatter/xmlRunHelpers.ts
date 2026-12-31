@@ -6,6 +6,10 @@ import {
   getOrCreateWChild,
   getParagraphText,
   getWAttr,
+  isDisplayMathParagraph,
+  isInsideMath,
+  isInsideNestedBox,
+  isInsideSimpleField,
   removeWAttr,
   setWAttr,
 } from '../xmlUtils';
@@ -44,9 +48,13 @@ export function isTableFootnoteParagraph(p: Element, trimmed: string): boolean {
 }
 
 export function isCodeOrMathParagraph(p: Element): boolean {
+  if (isDisplayMathParagraph(p, getParagraphText(p).trim())) {
+    return true;
+  }
   const runs = getElementsByWName(p, 'r');
   let checked = 0;
   for (const r of runs) {
+    if (isInsideNestedBox(r, p) || isInsideMath(r, p)) continue;
     const rt = getElementsByWName(r, 't')
       .map((t) => t.textContent || '')
       .join('')
@@ -70,12 +78,124 @@ export function isCodeOrMathParagraph(p: Element): boolean {
   return checked > 0;
 }
 
+/**
+ * Returns true if a <w:r> is a Word field control run (<w:fldChar>, <w:instrText>, <w:delInstrText>)
+ * that must never be visually restyled or altered (protects Zotero, Mendeley, EndNote, TOC, REF fields).
+ */
+export function isFieldControlRun(r: Element): boolean {
+  for (let i = 0; i < r.childNodes.length; i++) {
+    const child = r.childNodes[i];
+    if (child.nodeType !== 1) continue;
+    const ln = (child as Element).localName;
+    if (ln === 'fldChar' || ln === 'instrText' || ln === 'delInstrText') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Collects all <w:r> elements inside active Word complex fields (<w:fldChar begin..end>)
+ * or <w:fldSimple> wrappers (e.g. Zotero, Mendeley, EndNote, Word Citation/REF/SEQ fields).
+ * Text regexes & run-splitting MUST skip these runs so live reference-manager links stay 100% intact.
+ */
+export function collectProtectedFieldRuns(p: Element): Set<Element> {
+  const protectedRuns = new Set<Element>();
+  let fieldDepth = 0;
+
+  const walk = (container: Element) => {
+    for (let i = 0; i < container.childNodes.length; i++) {
+      const node = container.childNodes[i];
+      if (node.nodeType !== 1) continue;
+      const el = node as Element;
+      const ln = el.localName;
+
+      if (ln === 'txbxContent' || ln === 'Fallback' || ln === 'pict' || ln === 'drawing' || ln === 'oMath' || ln === 'oMathPara') {
+        continue;
+      }
+
+      if (ln === 'fldSimple') {
+        for (const r of getElementsByWName(el, 'r')) {
+          protectedRuns.add(r);
+        }
+        continue;
+      }
+
+      if (ln === 'r') {
+        const fldChars = getElementsByWName(el, 'fldChar');
+        let startsField = false;
+        let endsField = false;
+        for (const fc of fldChars) {
+          const ft = (getWAttr(fc, 'fldCharType') || '').toLowerCase();
+          if (ft === 'begin') {
+            fieldDepth++;
+            startsField = true;
+          } else if (ft === 'end') {
+            endsField = true;
+          }
+        }
+        if (fieldDepth > 0 || startsField || endsField || isFieldControlRun(el)) {
+          protectedRuns.add(el);
+        }
+        if (endsField && fieldDepth > 0) {
+          fieldDepth--;
+        }
+        continue;
+      }
+
+      if (ln === 'hyperlink' || ln === 'sdt' || ln === 'sdtContent' || ln === 'smartTag' || ln === 'ins') {
+        walk(el);
+      }
+    }
+  };
+
+  walk(p);
+  return protectedRuns;
+}
+
+/**
+ * Returns only plain editable <w:t> nodes in paragraph `p`, strictly excluding:
+ * - Zotero/Mendeley/Word dynamic fields (<w:fldSimple> and <w:fldChar begin..end>)
+ * - Native Word equations (<m:oMath> / <m:oMathPara>)
+ * - Nested floating textboxes, drawings, VML picts, and mc:Fallback blocks
+ */
+export function getEditableTextNodes(p: Element): Element[] {
+  const protectedFieldRuns = collectProtectedFieldRuns(p);
+  const allTs = getElementsByWName(p, 't');
+  const editable: Element[] = [];
+
+  for (const t of allTs) {
+    if (isInsideNestedBox(t, p) || isInsideMath(t, p) || isInsideSimpleField(t, p)) {
+      continue;
+    }
+    const parentRun = t.parentNode && t.parentNode.nodeType === 1 ? (t.parentNode as Element) : null;
+    if (parentRun && parentRun.localName === 'r' && protectedFieldRuns.has(parentRun)) {
+      continue;
+    }
+    editable.push(t);
+  }
+  return editable;
+}
+
+/**
+ * Returns <w:r> runs safe for font/size standardization (excludes nested textboxes/drawings,
+ * OMML math equations, and field control runs like <w:fldChar>/<w:instrText>).
+ */
+export function getStyleableRuns(p: Element): Element[] {
+  return getElementsByWName(p, 'r').filter(
+    (r) => !isInsideNestedBox(r, p) && !isInsideMath(r, p) && !isFieldControlRun(r),
+  );
+}
+
 export function setRunFontAndSize(
   doc: globalThis.Document,
   r: Element,
   sizePt: number,
   options?: { bold?: boolean; forceBlack?: boolean },
 ): boolean {
+  if (isFieldControlRun(r) || isInsideMath(r)) {
+    return false;
+  }
   const rPr = getOrCreateWChild(doc, r, 'rPr', true);
   const rFonts = getOrCreateWChild(doc, rPr, 'rFonts');
   const prevFont = getWAttr(rFonts, 'ascii') || getWAttr(rFonts, 'hAnsi') || '';
@@ -157,6 +277,8 @@ export function getRunVisualSignature(r: Element): string | null {
  * while strictly preserving italic species names, superscripts, subscripts, tabs, and drawings!
  */
 export function coalesceIdenticalAdjacentRuns(p: Element): void {
+  const protectedFieldRuns = collectProtectedFieldRuns(p);
+
   // Strip spellcheck markers (<w:proofErr>) between runs so adjacent identical runs meet cleanly
   const toRemove: ChildNode[] = [];
   for (let i = 0; i < p.childNodes.length; i++) {
@@ -174,7 +296,7 @@ export function coalesceIdenticalAdjacentRuns(p: Element): void {
   for (const node of children) {
     if (node.nodeType !== 1) continue;
     const el = node as Element;
-    if (el.localName !== 'r') {
+    if (el.localName !== 'r' || protectedFieldRuns.has(el)) {
       prevRun = null;
       prevSig = null;
       continue;
@@ -198,15 +320,17 @@ export function coalesceIdenticalAdjacentRuns(p: Element): void {
 /**
  * Splits any non-italic plain text run containing "et al." so that "et al." is properly
  * formatted in italic (<w:i/>) per IPB PPTA 2026 Supplement 7-8!
+ * Strictly skips Zotero/Mendeley/Word field runs so reference-manager fields remain intact.
  */
 export function italicizeEtAlInParagraph(doc: globalThis.Document, p: Element): number {
+  const protectedFieldRuns = collectProtectedFieldRuns(p);
   let fixedCount = 0;
   const children = Array.from(p.childNodes);
 
   for (const node of children) {
     if (node.nodeType !== 1) continue;
     const r = node as Element;
-    if (r.localName !== 'r') continue;
+    if (r.localName !== 'r' || protectedFieldRuns.has(r)) continue;
     const sig = getRunVisualSignature(r);
     if (!sig) continue;
     const rPr = getDirectChildByLocalName(r, 'rPr');

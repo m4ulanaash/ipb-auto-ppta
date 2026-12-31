@@ -31,6 +31,12 @@ import {
 } from '../src/engine/kbbiSpellchecker';
 import { checkDocxCompliance } from '../src/engine/pptaChecker';
 import { formatDocxToPpta } from '../src/engine/pptaFormatter';
+import {
+  generatePptaTemplateDocx,
+  getDefaultChaptersForTemplate,
+  getDefaultTemplateData,
+} from '../src/engine/pptaGenerator';
+import { PPTA_TEMPLATES, type DocumentTemplateId } from '../src/engine/pptaRules';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -465,10 +471,205 @@ async function runOptionalGoldenFileTest(
   }
 }
 
+async function runZoteroMendeleyAndOmmlTests() {
+  console.log('\n=== SUITE 5: ZOTERO / MENDELEY LIVE FIELDS & OMML EQUATIONS ===');
+
+  const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+
+  // Build a valid baseline .docx via docx Packer, then inject real Word XML for:
+  // 1) Complex Zotero/Mendeley CSL_CITATION field (<w:fldChar begin..separate..end> + <w:instrText>)
+  // 2) Simple field (<w:fldSimple w:instr="ADDIN ZOTERO_ITEM ...">)
+  // 3) Standalone display equation (<m:oMathPara><m:oMath>...</m:oMath></m:oMathPara>) + equation number (1)
+  // 4) Inline equation (<m:oMath>...) inside a normal body paragraph with SI/EYD issues around it
+  const baseDoc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1701, bottom: 1701, left: 2268, right: 1701 },
+          },
+        },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [new TextRun({ text: 'I PENDAHULUAN', font: 'Times New Roman', size: 28, bold: true })],
+          }),
+          new Paragraph({
+            children: [new TextRun({ text: '__INJECT_ZOTERO_AND_MATH__', font: 'Times New Roman', size: 24 })],
+          }),
+        ],
+      },
+    ],
+  });
+
+  const baseBuf = await Packer.toBuffer(baseDoc);
+  const zip = await JSZip.loadAsync(baseBuf);
+  let docXml = await zip.file('word/document.xml')!.async('string');
+
+  // Ensure xmlns:m is declared on <w:document>
+  if (!docXml.includes('xmlns:m=')) {
+    docXml = docXml.replace('<w:document ', `<w:document xmlns:m="${M_NS}" `);
+  }
+
+  const zoteroInstr =
+    ' ADDIN ZOTERO_ITEM CSL_CITATION {"citationID":"z123","properties":{"formattedCitation":"(Wijaya et al., 2024)"}} ';
+  const mendeleyInstr = 'ADDIN Mendeley.Citation.v1 {"formattedCitation":"(Santoso, 2023)"}';
+
+  const injectedParagraphs = `
+    <w:p xmlns:w="${W_NS}" xmlns:m="${M_NS}">
+      <w:r><w:t xml:space="preserve">Hasil analisa suhu 20oC sesuai penelitian </w:t></w:r>
+      <w:r><w:fldChar w:fldCharType="begin"/></w:r>
+      <w:r><w:instrText xml:space="preserve">${zoteroInstr}</w:instrText></w:r>
+      <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+      <w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr><w:t>(Wijaya et al., 2024)</w:t></w:r>
+      <w:r><w:fldChar w:fldCharType="end"/></w:r>
+      <w:r><w:t xml:space="preserve"> dan juga </w:t></w:r>
+      <w:fldSimple w:instr='${mendeleyInstr}'><w:r><w:t>(Santoso, 2023)</w:t></w:r></w:fldSimple>
+      <w:r><w:t> secara konsisten.</w:t></w:r>
+    </w:p>
+    <w:p xmlns:w="${W_NS}" xmlns:m="${M_NS}">
+      <w:pPr><w:jc w:val="center"/></w:pPr>
+      <m:oMathPara>
+        <m:oMath>
+          <m:r>
+            <w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr>
+            <m:t>E=mc^2</m:t>
+          </m:r>
+        </m:oMath>
+      </m:oMathPara>
+      <w:r><w:t>(1)</w:t></w:r>
+    </w:p>
+    <w:p xmlns:w="${W_NS}" xmlns:m="${M_NS}">
+      <w:r><w:t xml:space="preserve">Nilai resiko energi </w:t></w:r>
+      <m:oMath>
+        <m:r>
+          <w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr>
+          <m:t>x+y=100N</m:t>
+        </m:r>
+      </m:oMath>
+      <w:r><w:t xml:space="preserve"> diukur pada 100N secara akurat.</w:t></w:r>
+    </w:p>
+  `;
+
+  docXml = docXml.replace(
+    /<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?__INJECT_ZOTERO_AND_MATH__[\s\S]*?<\/w:p>/,
+    injectedParagraphs,
+  );
+  zip.file('word/document.xml', docXml);
+  const mutatedAb = (await zip.generateAsync({ type: 'arraybuffer' })) as ArrayBuffer;
+
+  const formatted = await formatDocxToPpta(mutatedAb, DEFAULT_FMT_OPTS);
+  const outBuf = await formatted.blob.arrayBuffer();
+  const outZip = await JSZip.loadAsync(outBuf);
+  const outXml = await outZip.file('word/document.xml')!.async('string');
+  const outDoc = new DOMParser().parseFromString(outXml, 'application/xml');
+
+  // 1. Zotero complex field intact: begin/separate/end + instrText untouched, display text untouched, control runs have no injected rPr!
+  const instrTexts = Array.from(outDoc.getElementsByTagName('w:instrText')).map((n) => n.textContent || '');
+  expect('Zotero/OMML', instrTexts.some((t) => t.includes('ADDIN ZOTERO_ITEM CSL_CITATION')), 'Zotero <w:instrText> preserved 100%');
+  const fldChars = Array.from(outDoc.getElementsByTagName('w:fldChar'));
+  expect('Zotero/OMML', fldChars.length === 3, `All 3 <w:fldChar> (begin/separate/end) preserved (got ${fldChars.length})`);
+  const controlRunsWithRPr = fldChars.filter(
+    (fc) => fc.parentNode && Array.from((fc.parentNode as Element).childNodes).some((c) => c.nodeType === 1 && (c as Element).localName === 'rPr'),
+  );
+  expect('Zotero/OMML', controlRunsWithRPr.length === 0, 'Field control runs (<w:fldChar>) have no injected <w:rPr>');
+
+  // Surrounding prose fixed, while Zotero & Mendeley live field display texts stay untouched (live links preserved!)
+  expect('Zotero/OMML', outXml.includes('(Wijaya et al., 2024)'), 'Zotero live field display text untouched');
+  expect('Zotero/OMML', outXml.includes('ADDIN Mendeley.Citation.v1') && outXml.includes('(Santoso, 2023)'), 'Mendeley <w:fldSimple> preserved intact');
+  expect('Zotero/OMML', outXml.includes('Hasil analisis suhu 20 °C'), 'Prose outside Zotero/Mendeley fields still fixed (EYD + SI)');
+
+  // 2. Display OMML equation stays centered (NOT justified or first-line indented!) and math text untouched
+  const outPs = Array.from(outDoc.getElementsByTagName('w:p'));
+  const eqPara = outPs.find((p) => p.getElementsByTagName('m:oMathPara').length > 0);
+  expect('Zotero/OMML', Boolean(eqPara), 'Display <m:oMathPara> preserved');
+  if (eqPara) {
+    const jcEl = eqPara.getElementsByTagName('w:jc')[0];
+    const indEl = eqPara.getElementsByTagName('w:ind')[0];
+    expect('Zotero/OMML', jcEl?.getAttribute('w:val') === 'center', `Display equation stays center-aligned (got ${jcEl?.getAttribute('w:val')})`);
+    expect('Zotero/OMML', !indEl?.getAttribute('w:firstLine'), 'Display equation NOT given first-line body indent');
+    expect('Zotero/OMML', (eqPara.textContent || '').includes('E=mc^2'), 'Display equation formula untouched');
+  }
+
+  // 3. Inline OMML math stays Cambria Math & untouched while surrounding prose gets fixed
+  const inlineEqPara = outPs.find(
+    (p) => p.getElementsByTagName('m:oMath').length > 0 && p.getElementsByTagName('m:oMathPara').length === 0,
+  );
+  expect('Zotero/OMML', Boolean(inlineEqPara), 'Inline <m:oMath> preserved');
+  if (inlineEqPara) {
+    const mathEl = inlineEqPara.getElementsByTagName('m:oMath')[0];
+    const mathXml = new XMLSerializer().serializeToString(mathEl);
+    expect('Zotero/OMML', mathXml.includes('Cambria Math') && mathXml.includes('x+y=100N'), 'Inline <m:oMath> font & formula 100% untouched');
+    expect('Zotero/OMML', (inlineEqPara.textContent || '').includes('risiko energi') && (inlineEqPara.textContent || '').includes('100 N'), 'Prose around inline <m:oMath> still fixed');
+  }
+}
+
+async function runAll16TemplatesRoundTripTests() {
+  console.log('\n=== SUITE 6: ALL 16 OFFICIAL TEMPLATES ROUND-TRIP & TA_KELOMPOK ===');
+
+  // Provide local /ipb-logo.png to fetch() so generator embeds real 2.5 cm IPB Statuta logo in Node
+  const logoPath = path.resolve(__dirname, '../public/ipb-logo.png');
+  const logoBuf = fs.existsSync(logoPath) ? fs.readFileSync(logoPath) : null;
+  const origFetch = globalThis.fetch;
+  if (logoBuf) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('ipb-logo.png')) {
+        return new Response(new Uint8Array(logoBuf), { status: 200 });
+      }
+      return origFetch(input);
+    }) as typeof fetch;
+  }
+
+  try {
+    const templateIds = Object.keys(PPTA_TEMPLATES) as DocumentTemplateId[];
+    expect('RoundTrip16', templateIds.length === 16, `Expected 16 templates, found ${templateIds.length}`);
+
+    const base = getDefaultTemplateData();
+    for (const templateId of templateIds) {
+      const data = {
+        ...base,
+        templateId,
+        chapters: getDefaultChaptersForTemplate(templateId, 'id'),
+      };
+      const blob = await generatePptaTemplateDocx(data);
+      const ab = await blob.arrayBuffer();
+      const report = await checkDocxCompliance(ab, {
+        fileName: `${templateId}.docx`,
+        templateId,
+        language: 'id',
+        spacingMode: data.spacingMode,
+        marginMode: data.marginMode,
+      });
+
+      const failedIds = report.checks.filter((c) => c.status === 'fail').map((c) => c.id);
+      expect(
+        'RoundTrip16',
+        report.overallScore >= 85 && failedIds.length === 0,
+        `${templateId}: score=${report.overallScore}% failed=[${failedIds.join(', ')}]`,
+      );
+
+      if (templateId === 'ta_kelompok') {
+        const z = await JSZip.loadAsync(ab);
+        const xml = await z.file('word/document.xml')!.async('string');
+        expect('TAKelompok', xml.includes('Dengan ini kami menyatakan'), 'ta_kelompok declaration uses "kami"');
+        expect('TAKelompok', xml.includes('1. Maulana Syarif Hidayatullah') && xml.includes('2. Aulia Putri Maharani'), 'ta_kelompok approval lists all group members');
+        expect('TAKelompok', xml.includes('Penulis 1: Maulana Syarif Hidayatullah') && xml.includes('Penulis 2: Aulia Putri Maharani'), 'ta_kelompok biography lists all group members');
+        expect('TAKelompok', xml.includes('MAULANA SYARIF HIDAYATULLAH, AULIA PUTRI MAHARANI.'), 'ta_kelompok abstract/highlights lists all group authors');
+      }
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+}
+
 async function main() {
   await runAdversarialEdgeCaseTests();
   await runCheckerSymmetryTests();
   runKbbiTests();
+  await runZoteroMendeleyAndOmmlTests();
+  await runAll16TemplatesRoundTripTests();
 
   const workspaceRoot = path.resolve(__dirname, '../..');
   await runOptionalGoldenFileTest(
