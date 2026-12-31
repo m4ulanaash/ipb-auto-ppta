@@ -5,6 +5,7 @@ import {
   FlaskConical,
   Image,
   Quote,
+  SpellCheck2,
   Table2,
   Wrench,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { GuideTopicId, PptaGuideView } from './PptaGuideView';
 export type ToolHubId =
   | 'abstract'
   | 'table'
+  | 'tool-eyd'
   | 'tool-si'
   | 'tool-dpi'
   | 'tool-citation'
@@ -48,6 +50,7 @@ const TOOL_GROUPS: {
   {
     groupLabel: 'Pemeriksa & Format',
     items: [
+      { id: 'tool-eyd', label: 'Cek Ejaan & EYD V', icon: <SpellCheck2 className="h-4 w-4" /> },
       { id: 'tool-si', label: 'Uji Angka & Satuan', icon: <FlaskConical className="h-4 w-4" /> },
       { id: 'tool-dpi', label: 'Pemeriksa Resolusi Gambar', icon: <Image className="h-4 w-4" /> },
       { id: 'tool-citation', label: 'Format Sitasi & Penerbit', icon: <Quote className="h-4 w-4" /> },
@@ -143,6 +146,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
             topic={activeTool}
             onNavigateTopic={(nextTopic) => {
               if (
+                nextTopic === 'tool-eyd' ||
                 nextTopic === 'tool-si' ||
                 nextTopic === 'tool-dpi' ||
                 nextTopic === 'tool-citation' ||

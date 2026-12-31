@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Highlighter,
   Link2,
   Link2Off,
@@ -17,7 +18,9 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { computeWordDiff } from '../engine/diffUtils';
+import { prepareDocxBufferForWebPreview } from '../engine/docxPreviewHelper';
 import type { DiffTag, ParagraphTextDiff } from '../engine/pptaFormatter';
+import { WasmPdfPreviewPane } from './WasmPdfPreviewPane';
 
 const DIFF_TAG_LABELS: Record<DiffTag, string> = {
   chapter: 'Judul Bab',
@@ -197,9 +200,11 @@ const SingleDocxPane: React.FC<SingleDocxPaneProps> = ({
     };
 
     prepareInput()
-      .then((buf) => {
+      .then(async (buf) => {
         if (cancelled) return;
-        return renderAsync(buf, host, styleHost, {
+        const previewBuf = await prepareDocxBufferForWebPreview(buf);
+        if (cancelled) return;
+        return renderAsync(previewBuf, host, styleHost, {
           className: classNamePrefix,
           inWrapper: true,
           ignoreWidth: false,
@@ -517,6 +522,39 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
   const [diffPagesMap, setDiffPagesMap] = useState<Record<number, number>>({});
   const [listFilter, setListFilter] = useState<'all' | 'text' | 'format'>('all');
   const [hoverDiff, setHoverDiff] = useState<HoverDiffState | null>(null);
+  const [previewEngine, setPreviewEngine] = useState<'fast' | 'pdf'>('fast');
+  const [afterBuffer, setAfterBuffer] = useState<ArrayBuffer | null>(null);
+  const [pdfLeftPageInfo, setPdfLeftPageInfo] = useState({ currentPage: 1, totalPages: 0 });
+  const [pdfRightPageInfo, setPdfRightPageInfo] = useState({ currentPage: 1, totalPages: 0 });
+  const [pdfJumpReq, setPdfJumpReq] = useState<{ page: number; seq: number } | null>(null);
+  const pdfLeftScrollRef = useRef<HTMLDivElement>(null);
+  const pdfRightScrollRef = useRef<HTMLDivElement>(null);
+  const pdfSyncLockRef = useRef<'left' | 'right' | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    afterBlob.arrayBuffer().then((ab) => {
+      if (alive) setAfterBuffer(ab);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [afterBlob]);
+
+  const handlePdfScrollSync = (source: 'left' | 'right') => {
+    if (!syncScroll) return;
+    if (pdfSyncLockRef.current && pdfSyncLockRef.current !== source) return;
+    const src = source === 'left' ? pdfLeftScrollRef.current : pdfRightScrollRef.current;
+    const dst = source === 'left' ? pdfRightScrollRef.current : pdfLeftScrollRef.current;
+    if (!src || !dst) return;
+    pdfSyncLockRef.current = source;
+    const srcMax = Math.max(1, src.scrollHeight - src.clientHeight);
+    const dstMax = Math.max(1, dst.scrollHeight - dst.clientHeight);
+    dst.scrollTop = (src.scrollTop / srcMax) * dstMax;
+    requestAnimationFrame(() => {
+      pdfSyncLockRef.current = null;
+    });
+  };
 
   const leftScrollRef = useRef<HTMLDivElement>(null);
   const rightScrollRef = useRef<HTMLDivElement>(null);
@@ -573,8 +611,9 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
 
     const centerInPane = (pane: HTMLDivElement | null, target: HTMLElement | null) => {
       if (!pane || !target) return;
+      const focusNode = (target.querySelector('mark') as HTMLElement | null) || target;
       const paneRect = pane.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
+      const targetRect = focusNode.getBoundingClientRect();
       const nextTop =
         pane.scrollTop + (targetRect.top - paneRect.top) - Math.max(48, pane.clientHeight * 0.35);
       pane.scrollTop = Math.max(0, nextTop);
@@ -771,7 +810,36 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] text-slate-600">
-          {matchedDiffIndices.length > 0 && (
+          {/* Preview Engine Switcher */}
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setPreviewEngine('fast')}
+              className={`rounded px-2 py-0.5 transition ${
+                previewEngine === 'fast'
+                  ? 'bg-[#0B2545] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+              title="Pratinjau cepat dengan sorotan perubahan teks"
+            >
+              Sorotan Diff
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewEngine('pdf')}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                previewEngine === 'pdf'
+                  ? 'bg-[#0F766E] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+              title="Bandingkan tampilan cetak PDF 1:1 seperti Microsoft Word (LibreOffice WASM lokal)"
+            >
+              <FileText className="h-3 w-3" />
+              PDF 1:1
+            </button>
+          </div>
+
+          {previewEngine === 'fast' && matchedDiffIndices.length > 0 && (
             <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold text-slate-700">
               <button
                 type="button"
@@ -802,7 +870,7 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
             </div>
           )}
 
-          {matchedDiffIndices.length > 0 && showDiffHighlights && (
+          {previewEngine === 'fast' && matchedDiffIndices.length > 0 && showDiffHighlights && (
             <span className="hidden items-center gap-2.5 text-[11px] text-slate-500 sm:inline-flex">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-xs bg-rose-400" />
@@ -818,24 +886,60 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Synchronized Page Stepper */}
-          {totalNavPages > 1 && (
+          {(previewEngine === 'pdf'
+            ? Math.max(pdfLeftPageInfo.totalPages, pdfRightPageInfo.totalPages)
+            : totalNavPages) > 1 && (
             <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold text-slate-700">
               <button
                 type="button"
-                onClick={() => jumpBothToPage(currentPage - 1)}
-                disabled={currentPage <= 1}
+                onClick={() => {
+                  if (previewEngine === 'pdf') {
+                    const maxP = Math.max(pdfLeftPageInfo.totalPages, pdfRightPageInfo.totalPages);
+                    const cur = Math.max(pdfLeftPageInfo.currentPage, pdfRightPageInfo.currentPage);
+                    const target = Math.max(1, Math.min(maxP, cur - 1));
+                    setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                  } else {
+                    jumpBothToPage(currentPage - 1);
+                  }
+                }}
+                disabled={
+                  (previewEngine === 'pdf'
+                    ? Math.max(pdfLeftPageInfo.currentPage, pdfRightPageInfo.currentPage)
+                    : currentPage) <= 1
+                }
                 className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                 title="Halaman sebelumnya"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
               <span className="px-2 tabular-nums">
-                Hal <strong className="text-[#0B2545]">{currentPage}</strong> / {totalNavPages}
+                Hal{' '}
+                <strong className="text-[#0B2545]">
+                  {previewEngine === 'pdf' ? pdfRightPageInfo.currentPage : currentPage}
+                </strong>{' '}
+                /{' '}
+                {previewEngine === 'pdf'
+                  ? Math.max(pdfLeftPageInfo.totalPages, pdfRightPageInfo.totalPages)
+                  : totalNavPages}
               </span>
               <button
                 type="button"
-                onClick={() => jumpBothToPage(currentPage + 1)}
-                disabled={currentPage >= totalNavPages}
+                onClick={() => {
+                  if (previewEngine === 'pdf') {
+                    const maxP = Math.max(pdfLeftPageInfo.totalPages, pdfRightPageInfo.totalPages);
+                    const cur = Math.max(pdfLeftPageInfo.currentPage, pdfRightPageInfo.currentPage);
+                    const target = Math.max(1, Math.min(maxP, cur + 1));
+                    setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                  } else {
+                    jumpBothToPage(currentPage + 1);
+                  }
+                }}
+                disabled={
+                  previewEngine === 'pdf'
+                    ? Math.max(pdfLeftPageInfo.currentPage, pdfRightPageInfo.currentPage) >=
+                      Math.max(pdfLeftPageInfo.totalPages, pdfRightPageInfo.totalPages)
+                    : currentPage >= totalNavPages
+                }
                 className="rounded p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                 title="Halaman berikutnya"
               >
@@ -845,7 +949,7 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
           )}
 
           {/* Diff Highlight Toggle */}
-          {matchedDiffIndices.length > 0 && (
+          {previewEngine === 'fast' && matchedDiffIndices.length > 0 && (
             <button
               type="button"
               onClick={() => setShowDiffHighlights((v) => !v)}
@@ -958,7 +1062,76 @@ export const DocxVisualCompareView: React.FC<DocxVisualCompareViewProps> = ({
   const hoverDiffObj =
     showDiffHighlights && hoverDiff !== null ? textDiffs[hoverDiff.diffIdx] : null;
 
-  const panes = (heightClass: string) => (
+  const panes = (heightClass: string) =>
+    previewEngine === 'pdf' ? (
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+          <div className="flex items-center justify-between border-b border-rose-100 bg-rose-50/40 px-3.5 py-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              <span className="text-[11.5px] font-bold uppercase tracking-wider text-rose-700">
+                File Asli (PDF)
+              </span>
+              {pdfLeftPageInfo.totalPages > 0 && (
+                <span className="rounded bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                  {pdfLeftPageInfo.totalPages} hal
+                </span>
+              )}
+            </div>
+            <span className="max-w-[50%] truncate text-[11px] text-slate-500">{beforeLabel}</span>
+          </div>
+          <div className={`min-h-0 overflow-hidden ${heightClass}`}>
+            {beforeBuffer ? (
+              <WasmPdfPreviewPane
+                docxBuffer={beforeBuffer}
+                fileName={beforeLabel}
+                zoomMode={zoomMode}
+                showMarginGuides={showMarginGuides}
+                onPageInfoChange={setPdfLeftPageInfo}
+                jumpToPageRequest={pdfJumpReq}
+                onSwitchToFast={() => setPreviewEngine('fast')}
+                scrollContainerRef={pdfLeftScrollRef}
+                onScrollSync={() => handlePdfScrollSync('left')}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-[#ECEFF4] p-6 text-center text-[13px] text-slate-500">
+                Pratinjau PDF kiri hanya tersedia untuk file .docx asli.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+          <div className="flex items-center justify-between border-b border-teal-100 bg-teal-50/40 px-3.5 py-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-teal-600" />
+              <span className="text-[11.5px] font-bold uppercase tracking-wider text-teal-800">
+                Sesudah Dirapikan (PDF)
+              </span>
+              {pdfRightPageInfo.totalPages > 0 && (
+                <span className="rounded bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                  {pdfRightPageInfo.totalPages} hal
+                </span>
+              )}
+            </div>
+            <span className="max-w-[50%] truncate text-[11px] text-slate-500">{afterLabel}</span>
+          </div>
+          <div className={`min-h-0 overflow-hidden ${heightClass}`}>
+            <WasmPdfPreviewPane
+              docxBuffer={afterBuffer}
+              fileName={afterLabel}
+              zoomMode={zoomMode}
+              showMarginGuides={showMarginGuides}
+              onPageInfoChange={setPdfRightPageInfo}
+              jumpToPageRequest={pdfJumpReq}
+              onSwitchToFast={() => setPreviewEngine('fast')}
+              scrollContainerRef={pdfRightScrollRef}
+              onScrollSync={() => handlePdfScrollSync('right')}
+            />
+          </div>
+        </div>
+      </div>
+    ) : (
     <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-2">
         <SingleDocxPane

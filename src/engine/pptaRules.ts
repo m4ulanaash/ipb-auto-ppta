@@ -357,8 +357,20 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     wordRange: { min: 5000, max: 20000 },
     usesGraphicalSummary: false,
     defaultFacultyCode: 'FEM',
-    requiredSectionsId: [...COMMON_FRONT_ABSTRAK_ID, ...THESIS_BODY_ID, ...COMMON_BACK_ID],
-    requiredSectionsEn: [...COMMON_FRONT_ABSTRAK_EN, ...THESIS_BODY_EN, ...COMMON_BACK_EN],
+    requiredSectionsId: [
+      ...COMMON_FRONT_ABSTRAK_ID,
+      THESIS_BODY_ID[0],
+      { key: 'tinjauan_pustaka', label: 'II TINJAUAN PUSTAKA', aliases: /^(bab\s+[ivx]+\b.*|[ivx]+[\.\s]+)?tinjauan\s+pustaka$/im },
+      ...THESIS_BODY_ID.slice(1),
+      ...COMMON_BACK_ID,
+    ],
+    requiredSectionsEn: [
+      ...COMMON_FRONT_ABSTRAK_EN,
+      THESIS_BODY_EN[0],
+      { key: 'tinjauan_pustaka', label: 'II LITERATURE REVIEW', aliases: /^(chapter\s+[ivx]+\b.*|[ivx]+[\.\s]+)?literature\s+review$/im },
+      ...THESIS_BODY_EN.slice(1),
+      ...COMMON_BACK_EN,
+    ],
   },
   tesis_m1: {
     id: 'tesis_m1',
@@ -535,24 +547,28 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     category: 'project',
     categoryLabelId: '3. Proyek',
     categoryLabelEn: '3. Project',
-    labelId: 'Proyek: Risalah Kebijakan (Policy Brief)',
-    labelEn: 'Project: Policy Brief',
+    labelId: 'Proyek: Risalah Kebijakan (Policy Brief, Khusus Magister)',
+    labelEn: 'Project: Policy Brief (Master Only)',
     shortLabel: 'Risalah Kebijakan',
     workTitleId: 'RISALAH KEBIJAKAN',
     workTitleEn: 'POLICY BRIEF',
-    degreeStrata: 'sarjana',
-    wordRange: { min: 5000, max: 20000 },
+    degreeStrata: 'pascasarjana',
+    wordRange: { min: 10000, max: 40000 },
     usesGraphicalSummary: true,
-    defaultFacultyCode: 'FISEMA',
+    defaultFacultyCode: 'SPS_M',
     requiredSectionsId: [
       ...COMMON_FRONT_RINGKASAN_ID,
       ...DESC_BODY_ID(/deskripsi\s+risalah\s+kebijakan/i, 'I DESKRIPSI RISALAH KEBIJAKAN'),
-      ...COMMON_BACK_ID,
+      COMMON_BACK_ID[0],
+      { key: 'lampiran', label: 'Lampiran (Wajib untuk Risalah Kebijakan)', aliases: /^lampiran$/im },
+      COMMON_BACK_ID[1],
     ],
     requiredSectionsEn: [
       ...COMMON_FRONT_RINGKASAN_EN,
       ...DESC_BODY_EN(/policy\s+brief\s+description/i, 'I POLICY BRIEF DESCRIPTION'),
-      ...COMMON_BACK_EN,
+      COMMON_BACK_EN[0],
+      { key: 'lampiran', label: 'Appendices (Mandatory for Policy Brief)', aliases: /^appendices$/im },
+      COMMON_BACK_EN[1],
     ],
   },
   proyek_multimedia: {
@@ -597,7 +613,7 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     requiredSectionsId: [
       ...COMMON_FRONT_FLEX_ID,
       { key: 'pendahuluan', label: 'I PENDAHULUAN', aliases: /pendahuluan/im },
-      { key: 'metode', label: 'METODE', aliases: /metode/im },
+      { key: 'koleksi_data', label: 'KOLEKSI DATA / METODE', aliases: /(koleksi\s+data|metode)/im },
       { key: 'kasus', label: 'DESKRIPSI DAN ANALISIS KASUS', aliases: /deskripsi\s+dan\s+analisis\s+kasus/im },
       { key: 'simpulan', label: 'SIMPULAN DAN SARAN', aliases: /simpulan\s+dan\s+saran/im },
       ...COMMON_BACK_ID,
@@ -605,7 +621,7 @@ export const PPTA_TEMPLATES: Record<DocumentTemplateId, TemplateSpec> = {
     requiredSectionsEn: [
       ...COMMON_FRONT_FLEX_EN,
       { key: 'pendahuluan', label: 'I INTRODUCTION', aliases: /introduction/im },
-      { key: 'metode', label: 'METHODS', aliases: /methods?/im },
+      { key: 'koleksi_data', label: 'DATA COLLECTION / METHODS', aliases: /(data\s+collection|methods?)/im },
       { key: 'kasus', label: 'CASE DESCRIPTION AND ANALYSIS', aliases: /case\s+description\s+and\s+analysis/im },
       { key: 'simpulan', label: 'CONCLUSIONS AND RECOMMENDATION', aliases: /conclusions?\s+and\s+recommendations?/im },
       ...COMMON_BACK_EN,
@@ -785,10 +801,12 @@ export const PPTA_SPECS = {
 } as const;
 
 // Prepositions & Conjunctions excluded from Title (15 words) & Graphical Abstract Title (6 words) count
+// Aligned with official PPTA 2026 Tabel 20 (14 Indonesian function words + standard prepositions)
 const STOPWORDS_TITLE = new Set([
   // ID
   'di', 'ke', 'dari', 'pada', 'dalam', 'untuk', 'bagi', 'dengan', 'oleh', 'tentang', 'terhadap',
   'dan', 'atau', 'serta', 'yang', 'sebagai', 'secara', 'melalui', 'antara', 'hingga', 'sampai',
+  'tetapi', 'berdasarkan',
   // EN
   'in', 'on', 'at', 'to', 'of', 'for', 'from', 'by', 'with', 'about', 'into', 'through', 'as',
   'and', 'or', 'the', 'a', 'an', 'under', 'over', 'between', 'using',
@@ -1063,7 +1081,55 @@ export const TRL_LEVELS_BY_DOMAIN: Record<TrlDomainId, TrlLevelItem[]> = {
 
 export const TRL_LEVELS = TRL_LEVELS_BY_DOMAIN.agro;
 
-export type ReferenceType = 'journal' | 'book' | 'proceeding' | 'thesis' | 'website';
+/**
+ * Official PPTA 2026 Multistrata TKT Targets:
+ * - General Prototypes (Tabel 5 PDF): S1/S1T min TKT 3-4; S2/S2T min TKT 4-5; S3/S3T min TKT 5-6.
+ * - Software Prototypes (Bab III §3.2.3.2 PDF): S1/S1T TKT 4-6; S2/S2T TKT 6-8; S3/S3T TKT 8-9.
+ */
+export interface TrlStrataTarget {
+  strata: 'S1 / S1 Terapan' | 'S2 / S2 Terapan' | 'S3 / S3 Terapan';
+  minLevel: number;
+  maxLevel: number;
+  note: string;
+}
+
+export function getTrlTargetsForDomain(domain: TrlDomainId): TrlStrataTarget[] {
+  if (domain === 'software') {
+    return [
+      { strata: 'S1 / S1 Terapan', minLevel: 4, maxLevel: 6, note: 'Uji lab/simulasi & uji lapangan sederhana (Bab III §3.2.3.2)' },
+      { strata: 'S2 / S2 Terapan', minLevel: 6, maxLevel: 8, note: 'Validasi ketat & lingkungan operasional terbatas (Bab III §3.2.3.2)' },
+      { strata: 'S3 / S3 Terapan', minLevel: 8, maxLevel: 9, note: 'Uji skala industri & siap implementasi nyata (Bab III §3.2.3.2)' },
+    ];
+  }
+  return [
+    { strata: 'S1 / S1 Terapan', minLevel: 3, maxLevel: 4, note: 'Proof of concept, uji fungsional lab/in-vitro (Tabel 5)' },
+    { strata: 'S2 / S2 Terapan', minLevel: 4, maxLevel: 5, note: 'Validasi skala lab, lingkungan terbatas/in-vivo (Tabel 5)' },
+    { strata: 'S3 / S3 Terapan', minLevel: 5, maxLevel: 6, note: 'Uji operasional, efikasi, & invensi berdampak luas (Tabel 5)' },
+  ];
+}
+
+export type ReferenceType =
+  | 'journal'
+  | 'book'
+  | 'proceeding'
+  | 'thesis'
+  | 'website'
+  | 'patent'
+  | 'newspaper'
+  | 'legal';
+
+export const PPTA_THESIS_DESCRIPTORS = [
+  'skripsi',
+  'tesis',
+  'disertasi',
+  'prototipe fisik',
+  'desain',
+  'perangkat lunak',
+  'rencana bisnis',
+  'produk multimedia',
+  'risalah kebijakan',
+  'studi kasus',
+] as const;
 
 export interface ReferenceEntry {
   id: string;
@@ -1078,14 +1144,16 @@ export interface ReferenceEntry {
   pages?: string;
   doiOrUrl?: string;
   accessedDate?: string;
+  thesisDescriptor?: string;
 }
 
 export function formatAuthorListCSE(rawAuthors: string): string {
   const parts = rawAuthors
     .split(/[;,]/)
     .map((a) => a.trim())
-    .filter(Boolean);
-  if (parts.length === 0) return 'Anonim';
+    .filter((a) => a.length > 0 && !/^anonim$/i.test(a));
+  // PPTA IPB 2026 Bab VII §7.2.5b: "Nama penulis tidak boleh ditulis sebagai 'anonim'"
+  if (parts.length === 0) return '';
   // PPTA IPB 2026 Bab VII §7.2.1.1 & official .dotx templates: >5 authors -> first 5 + ", et al."
   if (parts.length > 5) {
     return `${parts.slice(0, 5).join(', ')}, et al.`;
@@ -1097,13 +1165,17 @@ export function formatInTextCitationCSE(
   rawAuthors: string,
   year: string,
   lang: DocumentLanguage = 'id',
+  fallbackTitle?: string,
 ): string {
   const parts = rawAuthors
     .split(/[;,]/)
     .map((a) => a.trim())
-    .filter(Boolean);
+    .filter((a) => a.length > 0 && !/^anonim$/i.test(a));
   const y = year.trim() || '2025';
-  if (parts.length === 0) return `(Anonim ${y})`;
+  if (parts.length === 0) {
+    const firstWord = (fallbackTitle || '').trim().split(/\s+/)[0] || 'Judul';
+    return `(${firstWord}... ${y})`;
+  }
   const surname = (a: string) => a.split(/\s+/)[0];
   if (parts.some((p) => /^et\s*al\.?$/i.test(p)) || /\bet\s+al\.?\b/i.test(rawAuthors)) {
     return `(${surname(parts[0])} et al. ${y})`;
@@ -1135,18 +1207,77 @@ export function formatBibliographyCSE(
   const pagesEnDash = ref.pages ? ref.pages.trim().replace(/(\d)\s*-\s*(\d)/g, '$1–$2') : '';
   const segments: { text: string; italic?: boolean }[] = [];
 
-  // Italicize "et al." inside author list per PPTA 2026
-  const etAlIdx = cleanAuthors.toLowerCase().indexOf('et al.');
-  if (etAlIdx >= 0) {
-    segments.push({ text: cleanAuthors.slice(0, etAlIdx) });
-    segments.push({ text: 'et al.', italic: true });
-    segments.push({ text: ` ${year}. ` });
+  // Special PPTA 2026 Bab VII §7.2.5f: Legal document starts with legal document name + year
+  if (ref.type === 'legal') {
+    const prefix = cleanAuthors ? `${cleanAuthors} ` : '';
+    segments.push({ text: `${prefix}${title}. ${year}.` });
+    return {
+      plain: segments.map((s) => s.text).join(''),
+      segments,
+    };
+  }
+
+  // Special PPTA 2026 Bab VII §7.2.5a: Patent
+  if (ref.type === 'patent') {
+    const inventorLabel = lang === 'id' ? 'penemu' : 'inventor';
+    const holderPart = rawSource ? `; ${rawSource}` : '';
+    const authorPart = cleanAuthors ? `${cleanAuthors}, ${inventorLabel}${holderPart}. ` : '';
+    const pubDate = ref.accessedDate ? `${year} ${ref.accessedDate.trim()}` : year;
+    const patentNo = ref.doiOrUrl ? ` ${ref.doiOrUrl.trim().replace(/\.$/, '')}.` : '.';
+    segments.push({ text: `${authorPart}${pubDate}. ${title}.${patentNo}` });
+    return {
+      plain: segments.map((s) => s.text).join(''),
+      segments,
+    };
+  }
+
+  // Special PPTA 2026 Bab VII §7.2.5b-d: Newspaper (print with/without author or online)
+  if (ref.type === 'newspaper') {
+    const pubDate = ref.volume ? `${year} ${ref.volume.trim()}` : year;
+    if (cleanAuthors) {
+      segments.push({ text: `${cleanAuthors}. ${pubDate}. ${title}. ` });
+    } else {
+      // No author -> title leads (NEVER "Anonim")
+      segments.push({ text: `${title}. ${pubDate}. ` });
+    }
+    if (rawSource) {
+      segments.push({ text: rawSource, italic: true });
+      segments.push({ text: '.' });
+    }
+    const sectionPart = ref.issue ? ` ${ref.issue.trim()}` : '';
+    const pagePart = pagesEnDash ? `:${pagesEnDash}` : '';
+    if (sectionPart || pagePart) {
+      segments.push({ text: `${sectionPart}${pagePart}.` });
+    }
+    if (ref.doiOrUrl) {
+      const accessPart = ref.accessedDate
+        ? ` [${lang === 'id' ? 'diakses' : 'accessed on'} ${ref.accessedDate.trim()}].`
+        : '';
+      segments.push({ text: `${accessPart} ${ref.doiOrUrl.trim()}.` });
+    }
+    return {
+      plain: segments.map((s) => s.text).join(''),
+      segments,
+    };
+  }
+
+  // No-author rule (Bab VII §7.2.1.8 & §7.2.5b): Title leads when authors are empty
+  const hasAuthor = cleanAuthors.length > 0;
+  if (hasAuthor) {
+    const etAlIdx = cleanAuthors.toLowerCase().indexOf('et al.');
+    if (etAlIdx >= 0) {
+      segments.push({ text: cleanAuthors.slice(0, etAlIdx) });
+      segments.push({ text: 'et al.', italic: true });
+      segments.push({ text: ` ${year}. ` });
+    } else {
+      segments.push({ text: `${cleanAuthors}. ${year}. ` });
+    }
   } else {
-    segments.push({ text: `${cleanAuthors}. ${year}. ` });
+    segments.push({ text: `${title}. ${year}. ` });
   }
 
   if (ref.type === 'journal') {
-    segments.push({ text: `${title}. ` });
+    if (hasAuthor) segments.push({ text: `${title}. ` });
     segments.push({ text: source, italic: true });
     let loc = '.';
     if (ref.volume) {
@@ -1161,10 +1292,14 @@ export function formatBibliographyCSE(
     segments.push({ text: loc });
   } else if (ref.type === 'book') {
     // PPTA 2026: book title italic, NO place of publication!
-    segments.push({ text: title, italic: true });
-    segments.push({ text: `. ${source}.` });
+    if (hasAuthor) {
+      segments.push({ text: title, italic: true });
+      segments.push({ text: `. ${source}.` });
+    } else {
+      segments.push({ text: `${source}.` });
+    }
   } else if (ref.type === 'proceeding') {
-    segments.push({ text: `${title}. ${lang === 'id' ? 'Di dalam' : 'In'}: ` });
+    segments.push({ text: `${hasAuthor ? `${title}. ` : ''}${lang === 'id' ? 'Di dalam' : 'In'}: ` });
     segments.push({ text: source, italic: true });
     const cityPart = ref.city ? `; ${ref.city.trim()}` : '';
     const pagesPart = pagesEnDash ? `. ${lang === 'id' ? 'hlm' : 'p'} ${pagesEnDash}` : '';
@@ -1174,16 +1309,20 @@ export function formatBibliographyCSE(
         : '';
     segments.push({ text: `${cityPart}${pagesPart}${accessPart}.` });
   } else if (ref.type === 'thesis') {
-    // PPTA 2026: theses KEEP place of publication ("Bogor: Institut Pertanian Bogor.")
-    segments.push({
-      text: `${title} [${lang === 'id' ? 'skripsi/tesis' : 'thesis'}]. `,
-    });
+    // PPTA 2026 §7.2.4: supports all 10 final-work descriptors & KEEPS place of publication
+    const descriptor =
+      ref.thesisDescriptor?.trim() || (lang === 'id' ? 'skripsi' : 'undergraduate thesis');
+    if (hasAuthor) {
+      segments.push({ text: `${title} [${descriptor}]. ` });
+    } else {
+      segments.push({ text: `[${descriptor}]. ` });
+    }
     const cityPart = ref.city ? `${ref.city.trim().replace(/\s*\(ID\)\s*$/i, '')}: ` : 'Bogor: ';
     segments.push({
       text: `${cityPart}${source || (lang === 'id' ? 'Institut Pertanian Bogor' : 'IPB University')}.`,
     });
   } else {
-    segments.push({ text: `${title} [Internet]. ` });
+    segments.push({ text: `${hasAuthor ? `${title} ` : ''}[Internet]. ` });
     if (ref.accessedDate) {
       segments.push({
         text: `[${lang === 'id' ? 'diakses' : 'accessed on'} ${ref.accessedDate}]. `,

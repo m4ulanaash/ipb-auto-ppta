@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,14 +6,26 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Loader2,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { searchReferencesByQuery } from '../engine/crossrefClient';
-import { detectSupplement4Violations, inspectImagePixelSize } from '../engine/pptaChecker';
-import { autoFixSupplement4InText } from '../engine/pptaFormatter';
+import {
+  KbbiDictionary,
+  checkTextWithKbbi,
+  loadKbbiDictionary,
+  lookupWordInKbbi,
+} from '../engine/kbbiSpellchecker';
+import {
+  EYD_REPLACEMENTS,
+  detectEydAndAcademicStyleViolations,
+  detectSupplement4Violations,
+  inspectImagePixelSize,
+} from '../engine/pptaChecker';
+import { autoFixEydInText, autoFixSupplement4InText } from '../engine/pptaFormatter';
 import {
   IPB_FACULTIES,
   ReferenceType,
@@ -26,6 +38,7 @@ import {
   countContentWordsExcludingPrepositions,
   formatBibliographyCSE,
   formatInTextCitationCSE,
+  getTrlTargetsForDomain,
 } from '../engine/pptaRules';
 
 export type GuideTopicId =
@@ -33,6 +46,7 @@ export type GuideTopicId =
   | 'covers'
   | 'numbers'
   | 'tables-citations'
+  | 'tool-eyd'
   | 'tool-si'
   | 'tool-dpi'
   | 'tool-citation'
@@ -81,18 +95,28 @@ const FORMAT_SPEC_ROWS: { group: string; rule: string; detail: string }[] = [
   },
   {
     group: 'Ketentuan 2026',
+    rule: 'Dasar Hukum & Masa Transisi',
+    detail: 'Peraturan Rektor IPB No. 48 Tahun 2025 (15 Desember 2025) mencabut PPKI IV 2019 dan wajib berlaku paling lambat Semester Ganjil 2026/2027.',
+  },
+  {
+    group: 'Ketentuan 2026',
     rule: 'Dokumen Digital & Watermark',
     detail: 'Repositori digital menggunakan latar sampul putih dengan watermark resmi IPB (opacity 50%) di sisi kiri. Cetak fisik bersifat opsional.',
   },
   {
     group: 'Ketentuan 2026',
-    rule: 'Deklarasi AI & Hak Cipta',
-    detail: 'Wajib menyertakan pernyataan penggunaan atau ketidakterlibatan AI serta pelimpahan hak cipta kepada IPB.',
+    rule: 'Deklarasi AI, Etika, & Hak Cipta',
+    detail: 'Wajib menyertakan deklarasi penggunaan Generative AI dan pelimpahan hak cipta IPB. Riset manusia/hewan/sosial humaniora wajib klirens etik (KEPK, KEH, atau KEPSH di kep.ipb.ac.id).',
+  },
+  {
+    group: 'Ketentuan 2026',
+    rule: 'Tugas Akhir Berkelompok',
+    detail: 'Khusus strata Sarjana & Sarjana Terapan (2-5 mahasiswa, pembimbing utama wajib dosen IPB). Tersedia 2 model: seminar/sidang individu atau seluruhnya berkelompok.',
   },
   {
     group: 'Ketentuan 2026',
     rule: 'Batas Panjang Naskah',
-    detail: 'Judul maksimal 15 kata inti (maks. 3 baris segitiga terbalik), Abstrak maksimal 200 kata (bahasa asing dicetak miring), Similarity Index maksimal 25%.',
+    detail: 'Judul maksimal 15 kata inti (maks. 3 baris segitiga terbalik), Abstrak maksimal 200 kata (bahasa asing dicetak miring), pustaka ≥80% dalam 10 tahun terakhir, Similarity Index maksimal 25%.',
   },
 ];
 
@@ -110,6 +134,17 @@ const NUMBER_COMPARISON_ROWS: [string, string][] = [
 const SAMPLE_SI_TEXT =
   'Pada bab ke 4 penelitian tahun 2000an ini, sebanyak 3.764 sampel diuji pada suhu 20oC dengan gaya 100N dan frekuensi 50Hz serta kadar berturut-turut 3,4, 0,5, 4,5 mg.';
 
+const SAMPLE_EYD_TEXT =
+  'Peneltian ini terdiri dari analisa mikroba yang mempengaruhi budidaya didalam laboratorium, namun hasilnya sangat menarik. Tetapi metode ini disebabkan karena kurangnya standarisasi pada pukul 13:30.';
+
+const EYD_DICTIONARY_ROWS = EYD_REPLACEMENTS.map(([_re, standard, msg]) => {
+  const wrongMatch = msg.match(/"([^"]+)"/);
+  const wrong = wrongMatch ? wrongMatch[1] : '-';
+  const refMatch = msg.match(/\(([^)]+)\)\s*$/);
+  const category = refMatch ? refMatch[1] : 'EYD V';
+  return { wrong, standard, category };
+});
+
 export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateTopic }) => {
   // Cover color quick search
   const [facultyQuery, setFacultyQuery] = useState('');
@@ -119,6 +154,70 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
   const [completedLevels, setCompletedLevels] = useState<number[]>([]);
   const activeTrlLevels = TRL_LEVELS_BY_DOMAIN[trlDomain];
   const achievedTrl = completedLevels.length > 0 ? Math.max(...completedLevels) : 0;
+
+  // Full Local KBBI VI (118,512 lemmas) + EYD V spelling checker state (starts clean)
+  const [eydToolMode, setEydToolMode] = useState<'checker' | 'dictionary'>('checker');
+  const [eydInput, setEydInput] = useState('');
+  const [eydCheckTujuan, setEydCheckTujuan] = useState(false);
+  const [eydDictSearch, setEydDictSearch] = useState('');
+  const [kbbiDict, setKbbiDict] = useState<KbbiDictionary | null>(null);
+  const [kbbiLoading, setKbbiLoading] = useState(false);
+  const [kbbiError, setKbbiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (topic !== 'tool-eyd' || kbbiDict || kbbiLoading) return;
+    let cancelled = false;
+    setKbbiLoading(true);
+    setKbbiError(null);
+    loadKbbiDictionary()
+      .then((dict) => {
+        if (!cancelled) setKbbiDict(dict);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setKbbiError(err instanceof Error ? err.message : 'Gagal memuat kamus KBBI VI lokal.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setKbbiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [topic, kbbiDict, kbbiLoading]);
+
+  const eydIssues = eydInput.trim()
+    ? detectEydAndAcademicStyleViolations(eydInput, eydCheckTujuan)
+    : [];
+  const eydAutoFixed = autoFixEydInText(eydInput);
+  const kbbiResult = useMemo(() => {
+    if (!kbbiDict || !eydInput.trim()) return null;
+    return checkTextWithKbbi(eydInput, kbbiDict);
+  }, [kbbiDict, eydInput]);
+
+  const kbbiLookup = useMemo(() => {
+    if (!kbbiDict || !eydDictSearch.trim()) return null;
+    return lookupWordInKbbi(eydDictSearch, kbbiDict);
+  }, [kbbiDict, eydDictSearch]);
+
+  const handleApplyKbbiSuggestion = (wrongWord: string, suggestion: string) => {
+    const escaped = wrongWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\b${escaped}\\b`, 'gi');
+    setEydInput((prev) =>
+      prev.replace(re, (match) =>
+        match[0] === match[0].toUpperCase()
+          ? suggestion[0].toUpperCase() + suggestion.slice(1)
+          : suggestion,
+      ),
+    );
+  };
+
+  const filteredEydDict = EYD_DICTIONARY_ROWS.filter(
+    (row) =>
+      row.wrong.toLowerCase().includes(eydDictSearch.toLowerCase()) ||
+      row.standard.toLowerCase().includes(eydDictSearch.toLowerCase()) ||
+      row.category.toLowerCase().includes(eydDictSearch.toLowerCase()),
+  );
 
   // SI & Number tester state (starts clean)
   const [sup4Input, setSup4Input] = useState('');
@@ -157,7 +256,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
   const [pubSearch, setPubSearch] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const inTextId = formatInTextCitationCSE(authors, year, 'id');
+  const inTextId = formatInTextCitationCSE(authors, year, 'id', title);
   const bib = formatBibliographyCSE(
     {
       id: 'preview',
@@ -175,6 +274,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
     'id',
     true,
   );
+  const trlTargets = getTrlTargetsForDomain(trlDomain);
 
   const filteredFaculties = IPB_FACULTIES.filter(
     (f) =>
@@ -522,6 +622,387 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
             </table>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // ==================== 5A. ALAT: CEK EJAAN & KBBI VI (EYD V) ====================
+  if (topic === 'tool-eyd') {
+    const unknownOnlyFindings = kbbiResult
+      ? kbbiResult.findings.filter((f) => f.kind === 'unknown')
+      : [];
+
+    return (
+      <div className={cardCls}>
+        <div className="flex flex-col gap-3 border-b border-[#1b1e23]/[0.08] pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#1b1e23]">
+                Cek Ejaan &amp; KBBI VI (EYD V)
+              </h2>
+              {kbbiDict ? (
+                <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-[#0f766e]">
+                  {kbbiDict.version} · {kbbiDict.count.toLocaleString('id-ID')} lema lokal
+                </span>
+              ) : kbbiLoading ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Memuat KBBI VI...
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-1 text-[13px] text-[#4c5056]">
+              Pemeriksa typo lokal penuh berbasis KBBI Edisi VI + kaidah EYD V dan gaya ilmiah Bab IV PPTA 2026.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-[12px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setEydToolMode('checker')}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  eydToolMode === 'checker'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Pemeriksa Teks
+              </button>
+              <button
+                type="button"
+                onClick={() => setEydToolMode('dictionary')}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  eydToolMode === 'dictionary'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Cek Kata KBBI VI
+              </button>
+            </div>
+            {eydToolMode === 'checker' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEydInput(SAMPLE_EYD_TEXT)}
+                  className="rounded-xl border border-[#1b1e23]/12 bg-white px-3 py-1.5 text-[12px] font-medium text-[#1b1e23] transition hover:bg-[#f7faff]"
+                >
+                  Isi Contoh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEydInput('')}
+                  className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-2 text-rose-700 transition hover:bg-rose-50"
+                  title="Kosongkan semua"
+                  aria-label="Kosongkan semua"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {kbbiError && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-rose-800">
+            {kbbiError}
+          </div>
+        )}
+
+        {eydToolMode === 'checker' ? (
+          <div className="mt-5 space-y-4">
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[12.5px] font-semibold text-[#1b1e23]">
+                  Paragraf Uji
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[#4c5056]">
+                  <input
+                    type="checkbox"
+                    checked={eydCheckTujuan}
+                    onChange={(e) => setEydCheckTujuan(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#0f766e]"
+                  />
+                  Periksa sebagai bagian Tujuan (larangan "mengetahui/memahami")
+                </label>
+              </div>
+              <textarea
+                rows={5}
+                value={eydInput}
+                onChange={(e) => setEydInput(e.target.value)}
+                placeholder="Tempel teks paragraf di sini atau klik Isi Contoh di kanan atas..."
+                className={inputCls}
+              />
+            </div>
+
+            {eydInput.trim() ? (
+              <div className="space-y-4">
+                {/* 1. Full KBBI VI Unknown / Typo Words with Clickable Suggestions */}
+                {kbbiResult && (
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-[#1b1e23]">
+                        Pemeriksaan Kamus KBBI VI ({kbbiResult.totalWordsChecked} kata diperiksa)
+                      </span>
+                      <span className="text-[11.5px] font-medium text-[#4c5056]">
+                        {kbbiResult.validWordsCount} valid KBBI · {unknownOnlyFindings.length} tidak terdaftar
+                      </span>
+                    </div>
+
+                    {unknownOnlyFindings.length === 0 ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-3 text-[12.5px] font-medium text-teal-900">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0f766e]" />
+                        Seluruh kata pada paragraf terdaftar di KBBI VI (atau bentuk imbuhan bakunya).
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {unknownOnlyFindings.map((item) => (
+                          <div
+                            key={item.normalized}
+                            className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="rounded-md bg-rose-100 px-2 py-0.5 font-mono text-[12.5px] font-bold text-rose-900">
+                                  {item.word}
+                                </span>
+                                {item.occurrences > 1 && (
+                                  <span className="text-[11px] font-semibold text-rose-700">
+                                    ({item.occurrences}×)
+                                  </span>
+                                )}
+                                <span className="text-[12px] text-slate-600">{item.note}</span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11.5px] font-medium">
+                                <a
+                                  href={item.kbbiKemdikbudUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#0b2545] hover:underline"
+                                >
+                                  KBBI VI <ExternalLink className="h-3 w-3" />
+                                </a>
+                                <span className="text-slate-300">·</span>
+                                <a
+                                  href={item.kbbiWebUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 hover:underline"
+                                >
+                                  kbbi.web.id <ExternalLink className="h-3 w-3" />
+                                </a>
+                              </div>
+                            </div>
+
+                            {item.suggestions.length > 0 && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11.5px] font-medium text-slate-500">
+                                  Saran (klik untuk ganti):
+                                </span>
+                                {item.suggestions.map((sug) => (
+                                  <button
+                                    key={sug}
+                                    type="button"
+                                    onClick={() => handleApplyKbbiSuggestion(item.word, sug)}
+                                    className="rounded-lg border border-teal-200 bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#0f766e] transition hover:border-[#0f766e] hover:bg-teal-50"
+                                  >
+                                    {sug}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 2. EYD V & Academic Style Checks (PPTA Bab IV) */}
+                <div>
+                  <div className="mb-2 text-[12.5px] font-semibold text-[#1b1e23]">
+                    Kaidah EYD V &amp; Bahasa Ilmiah PPTA ({eydIssues.length} temuan)
+                  </div>
+                  {eydIssues.length === 0 ? (
+                    <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-3 text-[12.5px] font-medium text-teal-900">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0f766e]" />
+                      Tidak ditemukan pelanggaran kaidah EYD V atau gaya bahasa ilmiah PPTA 2026.
+                    </div>
+                  ) : (
+                    <ul className="space-y-1.5 rounded-xl border border-amber-200/80 bg-amber-50/50 p-4 text-[12.5px] text-amber-950">
+                      {eydIssues.map((iss, i) => (
+                        <li key={i}>• {iss}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* 3. Auto-fixed EYD Output */}
+                {eydAutoFixed.count > 0 && (
+                  <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-teal-800">
+                        Hasil Perbaikan Otomatis EYD V ({eydAutoFixed.count} koreksi)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('eyd-fixed', eydAutoFixed.text)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2545] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#133866]"
+                      >
+                        {copiedKey === 'eyd-fixed' ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedKey === 'eyd-fixed' ? 'Tersalin' : 'Salin Hasil'}
+                      </button>
+                    </div>
+                    <p className="mt-2.5 font-ppta text-[15px] leading-relaxed text-slate-900">
+                      {eydAutoFixed.text}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#1b1e23]/15 bg-[#f7faff] px-5 py-8 text-center text-[13px] text-[#4c5056]">
+                Masukkan paragraf di atas untuk memeriksa ejaan dengan kamus KBBI VI penuh (118.512 lema) beserta kaidah EYD V PPTA 2026.
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-5 space-y-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={eydDictSearch}
+                onChange={(e) => setEydDictSearch(e.target.value)}
+                placeholder="Ketik kata apa saja untuk cek status KBBI VI (mis. memengaruhi, budidaya, siniar, peneltian)..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-[13px] focus:border-[#0B2545] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {/* Instant Live KBBI VI Verdict Card */}
+            {kbbiLookup && eydDictSearch.trim() && (
+              <div
+                className={`rounded-xl border p-4 text-[13px] ${
+                  kbbiLookup.status === 'exact' || kbbiLookup.status === 'derived'
+                    ? 'border-teal-200 bg-teal-50/50 text-teal-950'
+                    : kbbiLookup.status === 'nonstandard'
+                      ? 'border-amber-200 bg-amber-50/60 text-amber-950'
+                      : 'border-rose-200 bg-rose-50/50 text-rose-950'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold">
+                    {kbbiLookup.status === 'exact' && (
+                      <>
+                        "{eydDictSearch.trim()}" terdaftar sebagai lema baku di KBBI VI.
+                      </>
+                    )}
+                    {kbbiLookup.status === 'derived' && (
+                      <>
+                        "{eydDictSearch.trim()}" merupakan bentuk berimbuhan valid dari lema KBBI VI.
+                      </>
+                    )}
+                    {kbbiLookup.status === 'nonstandard' && (
+                      <>
+                        "{eydDictSearch.trim()}" adalah bentuk tidak baku. Gunakan:{' '}
+                        <span className="rounded bg-white px-1.5 py-0.5 font-bold text-[#0f766e]">
+                          {kbbiLookup.standardReplacement}
+                        </span>
+                      </>
+                    )}
+                    {kbbiLookup.status === 'not_found' && (
+                      <>"{eydDictSearch.trim()}" tidak ditemukan di kamus KBBI VI lokal.</>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-[12px] font-semibold">
+                    <a
+                      href={`https://kbbi.kemdikbud.go.id/entri/${encodeURIComponent(
+                        kbbiLookup.standardReplacement || eydDictSearch.trim(),
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[#0b2545] hover:underline"
+                    >
+                      Buka KBBI VI Daring <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <span className="text-slate-300">·</span>
+                    <a
+                      href={`https://kbbi.web.id/${encodeURIComponent(
+                        kbbiLookup.standardReplacement || eydDictSearch.trim(),
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-slate-600 hover:underline"
+                    >
+                      kbbi.web.id <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                {kbbiLookup.suggestions.length > 0 && kbbiLookup.status === 'not_found' && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[12px]">
+                    <span className="text-slate-600">Mungkin maksud Anda:</span>
+                    {kbbiLookup.suggestions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setEydDictSearch(s)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-0.5 font-semibold text-[#0b2545] hover:border-[#0b2545]"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {kbbiLookup.prefixMatches.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    <span className="text-slate-500">Lema terkait di KBBI VI:</span>
+                    {kbbiLookup.prefixMatches.slice(0, 14).map((w) => (
+                      <span
+                        key={w}
+                        className="rounded-md bg-white/80 px-2 py-0.5 font-medium text-slate-700"
+                      >
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Official PPTA Tabel 21-26 Non-Standard -> Standard Reference Table */}
+            <div>
+              <div className="mb-2 text-[12px] font-semibold text-[#4c5056]">
+                Daftar Pasangan Tidak Baku &rarr; Baku Resmi PPTA 2026 ({filteredEydDict.length})
+              </div>
+              <div className="max-h-[420px] overflow-y-auto rounded-xl border border-slate-200/80 text-[13px]">
+                <table className="w-full text-left">
+                  <thead className="sticky top-0 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Bentuk Tidak Baku</th>
+                      <th className="px-4 py-2.5">Bentuk Baku (EYD V / KBBI VI)</th>
+                      <th className="px-4 py-2.5">Acuan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredEydDict.map((row, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-2.5 text-rose-700 line-through decoration-rose-300">
+                          {row.wrong}
+                        </td>
+                        <td className="px-4 py-2.5 font-semibold text-teal-800">{row.standard}</td>
+                        <td className="px-4 py-2.5 text-[12px] text-slate-500">{row.category}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -915,18 +1396,29 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                   <option value="book">Buku</option>
                   <option value="journal">Artikel Jurnal</option>
                   <option value="proceeding">Prosiding Seminar</option>
-                  <option value="thesis">Skripsi / Tesis / Disertasi</option>
+                  <option value="thesis">Skripsi / Tesis / Disertasi / TA</option>
+                  <option value="patent">Paten</option>
+                  <option value="newspaper">Surat Kabar</option>
+                  <option value="legal">Dokumen Legal (UU / PP / Permen)</option>
                 </select>
               </div>
               <div className="sm:col-span-3">
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
-                  Nama Penulis
+                  {citeType === 'legal'
+                    ? 'Singkatan Dokumen (mis. UU / Permen)'
+                    : citeType === 'patent'
+                      ? 'Nama Penemu Paten'
+                      : 'Nama Penulis (kosongkan jika tanpa penulis)'}
                 </label>
                 <input
                   type="text"
                   value={authors}
                   onChange={(e) => setAuthors(e.target.value)}
-                  placeholder="Contoh: Puspitawati H, Simanjuntak M"
+                  placeholder={
+                    citeType === 'legal'
+                      ? 'Contoh: Permen'
+                      : 'Contoh: Puspitawati H, Simanjuntak M'
+                  }
                   className={inputCls}
                 />
               </div>
@@ -943,7 +1435,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
               </div>
               <div className="sm:col-span-6">
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
-                  Judul Karya
+                  {citeType === 'legal' ? 'Nama Lengkap Peraturan / Dokumen Legal' : 'Judul Karya'}
                 </label>
                 <input
                   type="text"
@@ -954,7 +1446,15 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
               </div>
               <div className="sm:col-span-4">
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
-                  {citeType === 'book' ? 'Nama Penerbit' : 'Nama Jurnal / Prosiding'}
+                  {citeType === 'book'
+                    ? 'Nama Penerbit'
+                    : citeType === 'patent'
+                      ? 'Lembaga Pemegang Paten'
+                      : citeType === 'newspaper'
+                        ? 'Nama Surat Kabar'
+                        : citeType === 'legal'
+                          ? 'Keterangan Tambahan (Opsional)'
+                          : 'Nama Jurnal / Prosiding / Institusi'}
                 </label>
                 <input
                   type="text"
@@ -965,13 +1465,15 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
-                  Kota (Opsional)
+                  {citeType === 'patent' ? 'Nomor Paten' : 'Kota (Opsional)'}
                 </label>
                 <input
                   type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Bogor"
+                  value={citeType === 'patent' ? doiOrUrl : city}
+                  onChange={(e) =>
+                    citeType === 'patent' ? setDoiOrUrl(e.target.value) : setCity(e.target.value)
+                  }
+                  placeholder={citeType === 'patent' ? 'Paten Indonesia ID S000010062' : 'Bogor'}
                   className={inputCls}
                 />
               </div>
@@ -1101,6 +1603,35 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
           className="h-full rounded-full bg-[#0f766e] transition-all duration-300"
           style={{ width: `${Math.round((achievedTrl / 9) * 100)}%` }}
         />
+      </div>
+
+      {/* Official PPTA 2026 Multistrata TKT Targets */}
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {trlTargets.map((t) => {
+          const met = achievedTrl >= t.minLevel;
+          return (
+            <div
+              key={t.strata}
+              className={`rounded-xl border px-3 py-2.5 text-[12px] transition ${
+                met
+                  ? 'border-teal-200 bg-teal-50/50 text-teal-900'
+                  : 'border-[#1b1e23]/[0.08] bg-[#f7faff] text-[#4c5056]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#1b1e23]">{t.strata}</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                    met ? 'bg-[#0f766e] text-white' : 'bg-[#ebf0f7] text-[#0b2545]'
+                  }`}
+                >
+                  TKT {t.minLevel}-{t.maxLevel}
+                </span>
+              </div>
+              <p className="mt-1 text-[11.5px] leading-snug text-[#4c5056]">{t.note}</p>
+            </div>
+          );
+        })}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-1.5">

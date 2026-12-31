@@ -27,19 +27,22 @@ interface CrossrefWork {
 }
 
 function formatCrossrefAuthorsToCse(authors?: CrossrefAuthor[]): string {
-  if (!authors || authors.length === 0) return 'Anonim';
-  const mapped = authors.map((a) => {
-    if (a.name) return a.name.trim();
-    const family = (a.family || '').trim();
-    const initials = (a.given || '')
-      .replace(/\./g, ' ')
-      .split(/[\s-]+/)
-      .filter(Boolean)
-      .map((part) => part[0]?.toUpperCase() || '')
-      .join('');
-    if (family && initials) return `${family} ${initials}`;
-    return family || initials || 'Anonim';
-  });
+  if (!authors || authors.length === 0) return '';
+  const mapped = authors
+    .map((a) => {
+      if (a.name) return a.name.trim();
+      const family = (a.family || '').trim();
+      const initials = (a.given || '')
+        .replace(/\./g, ' ')
+        .split(/[\s-]+/)
+        .filter(Boolean)
+        .map((part) => part[0]?.toUpperCase() || '')
+        .join('');
+      if (family && initials) return `${family} ${initials}`;
+      return family || initials || '';
+    })
+    .filter(Boolean);
+  if (mapped.length === 0) return '';
   if (mapped.length > 5) {
     return `${mapped.slice(0, 5).join(', ')}, et al.`;
   }

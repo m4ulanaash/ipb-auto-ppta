@@ -6,11 +6,14 @@ import {
   ChevronRight,
   Download,
   FileArchive,
+  FileText,
   Loader2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { prepareDocxBufferForWebPreview } from '../engine/docxPreviewHelper';
 import { PptaTemplateData, generatePptaTemplateDocx } from '../engine/pptaGenerator';
+import { WasmPdfPreviewPane } from './WasmPdfPreviewPane';
 
 interface GeneratedDocxPreviewProps {
   data: PptaTemplateData;
@@ -47,6 +50,10 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
   const [showMarginGuides, setShowMarginGuides] = useState(true);
   const [paneWidth, setPaneWidth] = useState(900);
   const [naturalSize, setNaturalSize] = useState({ w: A4_BASE_PX, h: 1123 });
+  const [rawDocxBuffer, setRawDocxBuffer] = useState<ArrayBuffer | null>(null);
+  const [previewEngine, setPreviewEngine] = useState<'fast' | 'pdf'>('fast');
+  const [pdfPageInfo, setPdfPageInfo] = useState({ currentPage: 1, totalPages: 0 });
+  const [pdfJumpReq, setPdfJumpReq] = useState<{ page: number; seq: number } | null>(null);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -71,6 +78,10 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
 
     generatePptaTemplateDocx(data)
       .then((blob) => blob.arrayBuffer())
+      .then((buf) => {
+        if (!cancelled) setRawDocxBuffer(buf);
+        return prepareDocxBufferForWebPreview(buf);
+      })
       .then((buf) => {
         if (cancelled) return;
         return renderAsync(buf, host, styleHost, {
@@ -179,24 +190,71 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {pageCount > 1 && (
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 text-[12px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setPreviewEngine('fast')}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                previewEngine === 'fast'
+                  ? 'bg-[#0B2545] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Cepat
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewEngine('pdf')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 transition ${
+                previewEngine === 'pdf'
+                  ? 'bg-[#0F766E] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              PDF 1:1
+            </button>
+          </div>
+
+          {(previewEngine === 'pdf' ? pdfPageInfo.totalPages : pageCount) > 1 && (
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 text-[12px] font-semibold text-slate-700">
               <button
                 type="button"
-                onClick={() => jumpToPage(currentPage - 1)}
-                disabled={currentPage <= 1}
+                onClick={() => {
+                  if (previewEngine === 'pdf') {
+                    const target = Math.max(1, pdfPageInfo.currentPage - 1);
+                    setPdfPageInfo((prev) => ({ ...prev, currentPage: target }));
+                    setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                  } else {
+                    jumpToPage(currentPage - 1);
+                  }
+                }}
+                disabled={(previewEngine === 'pdf' ? pdfPageInfo.currentPage : currentPage) <= 1}
                 className="rounded-lg p-1.5 hover:bg-slate-100 disabled:opacity-30"
                 title="Halaman sebelumnya"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
               <span className="px-2.5 tabular-nums">
-                Hal {currentPage} / {pageCount}
+                Hal {previewEngine === 'pdf' ? pdfPageInfo.currentPage : currentPage} /{' '}
+                {previewEngine === 'pdf' ? pdfPageInfo.totalPages : pageCount}
               </span>
               <button
                 type="button"
-                onClick={() => jumpToPage(currentPage + 1)}
-                disabled={currentPage >= pageCount}
+                onClick={() => {
+                  if (previewEngine === 'pdf') {
+                    const target = Math.min(pdfPageInfo.totalPages, pdfPageInfo.currentPage + 1);
+                    setPdfPageInfo((prev) => ({ ...prev, currentPage: target }));
+                    setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                  } else {
+                    jumpToPage(currentPage + 1);
+                  }
+                }}
+                disabled={
+                  previewEngine === 'pdf'
+                    ? pdfPageInfo.currentPage >= pdfPageInfo.totalPages
+                    : currentPage >= pageCount
+                }
                 className="rounded-lg p-1.5 hover:bg-slate-100 disabled:opacity-30"
                 title="Halaman berikutnya"
               >
@@ -282,13 +340,28 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
         </div>
       </div>
 
+      {/* LibreOffice WASM 1:1 PDF Preview */}
+      {previewEngine === 'pdf' && (
+        <div className="h-[calc(100vh-225px)] min-h-[560px] overflow-hidden">
+          <WasmPdfPreviewPane
+            docxBuffer={rawDocxBuffer}
+            fileName={`${templateLabel}.docx`}
+            zoomMode={zoomMode}
+            showMarginGuides={showMarginGuides}
+            onPageInfoChange={setPdfPageInfo}
+            jumpToPageRequest={pdfJumpReq}
+            onSwitchToFast={() => setPreviewEngine('fast')}
+          />
+        </div>
+      )}
+
       {/* Rendered Real Word Document Pages (calm solid neutral desk, no dot grid) */}
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         className={`docx-compare-pane is-after relative h-[calc(100vh-225px)] min-h-[560px] overflow-auto bg-[#ECEFF4] p-6 ${
           showMarginGuides ? 'show-margin-guides' : ''
-        }`}
+        } ${previewEngine === 'pdf' ? 'hidden' : ''}`}
       >
         <div ref={styleHostRef} className="hidden" />
 

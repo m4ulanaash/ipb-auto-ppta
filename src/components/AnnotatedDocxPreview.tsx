@@ -5,8 +5,10 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Loader2,
   Maximize2,
   Minimize2,
@@ -16,7 +18,9 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { CheckItem, ComplianceReport, IssueLocation } from '../engine/pptaChecker';
+import { prepareDocxBufferForWebPreview } from '../engine/docxPreviewHelper';
 import { ScoreRing } from './ScoreRing';
+import { WasmPdfPreviewPane } from './WasmPdfPreviewPane';
 
 interface AnnotatedDocxPreviewProps {
   buffer: ArrayBuffer;
@@ -32,6 +36,13 @@ interface MappedTarget {
   el: HTMLElement;
   finding: IssueLocation;
   severity: 'fail' | 'warning';
+  pageNumber: number;
+}
+
+interface MappedSpotMeta {
+  label: string;
+  textSnippet: string;
+  pageNumber: number;
 }
 
 interface HoverNoteState {
@@ -103,17 +114,38 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
 
   const [pageCount, setPageCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [previewEngine, setPreviewEngine] = useState<'fast' | 'pdf'>('fast');
+  const [pdfPageInfo, setPdfPageInfo] = useState({ currentPage: 1, totalPages: 0 });
+  const [pdfJumpReq, setPdfJumpReq] = useState<{ page: number; seq: number } | null>(null);
 
   const [filterMode, setFilterMode] = useState<FilterMode>(() =>
     report.failedCount + report.warningCount > 0 ? 'issues' : 'all',
   );
   const [selectedCheckId, setSelectedCheckId] = useState<string | null>(null);
+  const [expandedCheckIds, setExpandedCheckIds] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    report.checks
+      .filter((c) => c.status !== 'pass')
+      .slice(0, 2)
+      .forEach((c) => {
+        initial[c.id] = true;
+      });
+    return initial;
+  });
 
   useEffect(() => {
     setFilterMode(report.failedCount + report.warningCount > 0 ? 'issues' : 'all');
+    const initial: Record<string, boolean> = {};
+    report.checks
+      .filter((c) => c.status !== 'pass')
+      .slice(0, 2)
+      .forEach((c) => {
+        initial[c.id] = true;
+      });
+    setExpandedCheckIds(initial);
   }, [report]);
   const [occurrenceIdx, setOccurrenceIdx] = useState(0);
-  const [mappedCounts, setMappedCounts] = useState<Record<string, number>>({});
+  const [mappedSpots, setMappedSpots] = useState<Record<string, MappedSpotMeta[]>>({});
   const [activeCallout, setActiveCallout] = useState<string | null>(null);
   const [hoverNote, setHoverNote] = useState<HoverNoteState | null>(null);
 
@@ -155,7 +187,9 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
       setActiveCallout(null);
 
       try {
-        await renderAsync(buffer.slice(0), host, styleHost, {
+        const previewBuf = await prepareDocxBufferForWebPreview(buffer);
+        if (cancelled) return;
+        await renderAsync(previewBuf, host, styleHost, {
           className: 'docx-audit',
           inWrapper: true,
           ignoreWidth: false,
@@ -180,7 +214,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           .filter((entry) => entry.norm.length >= 4);
 
         const targetsMap = new Map<string, MappedTarget[]>();
-        const counts: Record<string, number> = {};
+        const spotsRecord: Record<string, MappedSpotMeta[]> = {};
 
         for (const check of report.checks) {
           if (check.status === 'pass') continue;
@@ -192,31 +226,42 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           for (const f of findings) {
             let targetEl: HTMLElement | null = null;
 
-            if (f.sectionIndex !== undefined && sections[f.sectionIndex]) {
-              targetEl = sections[f.sectionIndex];
-            } else if (f.textSnippet) {
+            // ALWAYS match the exact paragraph <p> via textSnippet / matchTerm FIRST!
+            // Only fall back to section-level highlight when there is NO textSnippet (e.g. paper-size / margins).
+            if (f.textSnippet && f.textSnippet.trim().length >= 3) {
               const needle = normalizeText(f.textSnippet);
-              const shortNeedle = needle.slice(0, 42);
+              const shortNeedle = needle.slice(0, Math.min(48, needle.length));
+              const needleEndsWithNum = /\d+$/.test(needle);
+              const isTocLikeDom = (norm: string) =>
+                !needleEndsWithNum &&
+                norm.length < 95 &&
+                /(?:[a-z]\d{1,3}|[a-z][ivx]{1,4}|\.{3,}\s*(?:[ivx]+|\d+))$/i.test(norm);
+
+              const candidates = paraEntries.filter((pe) => !usedElsForCheck.has(pe.el));
+              const nonTocCandidates = candidates.filter((pe) => !isTocLikeDom(pe.norm));
+              const pool = nonTocCandidates.length > 0 ? nonTocCandidates : candidates;
+
               const hit =
-                paraEntries.find(
-                  (pe) => !usedElsForCheck.has(pe.el) && pe.norm.startsWith(shortNeedle),
-                ) ||
-                paraEntries.find(
-                  (pe) => !usedElsForCheck.has(pe.el) && pe.norm.includes(shortNeedle),
-                ) ||
+                pool.find((pe) => pe.norm === needle) ||
+                pool.find((pe) => pe.norm.startsWith(shortNeedle)) ||
+                pool.find((pe) => pe.norm.includes(shortNeedle)) ||
                 (f.matchTerm
-                  ? paraEntries.find(
-                      (pe) =>
-                        !usedElsForCheck.has(pe.el) &&
-                        pe.norm.includes(normalizeText(f.matchTerm!)),
-                    )
-                  : undefined);
+                  ? pool.find((pe) => pe.norm.includes(normalizeText(f.matchTerm!)))
+                  : undefined) ||
+                candidates.find((pe) => pe.norm.includes(shortNeedle));
               if (hit) targetEl = hit.el;
+            } else if (f.sectionIndex !== undefined && sections[f.sectionIndex]) {
+              targetEl = sections[f.sectionIndex];
             }
 
             if (targetEl && !usedElsForCheck.has(targetEl)) {
               usedElsForCheck.add(targetEl);
-              matchedList.push({ el: targetEl, finding: f, severity });
+              const secEl =
+                targetEl.tagName === 'SECTION'
+                  ? targetEl
+                  : (targetEl.closest('section') as HTMLElement | null);
+              const pageNumber = secEl ? Math.max(1, sections.indexOf(secEl) + 1) : 1;
+              matchedList.push({ el: targetEl, finding: f, severity, pageNumber });
 
               if (targetEl.tagName === 'P') {
                 // Upgrade warning -> fail if paragraph has both
@@ -248,14 +293,18 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
 
           if (matchedList.length > 0) {
             targetsMap.set(check.id, matchedList);
-            counts[check.id] = matchedList.length;
+            spotsRecord[check.id] = matchedList.map((m) => ({
+              label: m.finding.label,
+              textSnippet: m.finding.textSnippet,
+              pageNumber: m.pageNumber,
+            }));
           }
         }
 
         targetsByCheckRef.current = targetsMap;
-        setMappedCounts(counts);
+        setMappedSpots(spotsRecord);
 
-        // Two-way interaction: hover shows instant explanation tooltip; click selects check on the right
+        // Two-way interaction: hover shows instant explanation tooltip; click opens topic & selects item on the right
         host.onclick = (evt) => {
           const anchor = (evt.target as HTMLElement | null)?.closest?.('a');
           if (anchor) {
@@ -272,6 +321,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           const list = targetsByCheckRef.current.get(checkId) || [];
           const idx = Math.max(0, list.findIndex((m) => m.el === target));
           setHoverNote(null);
+          setExpandedCheckIds((prev) => ({ ...prev, [checkId]: true }));
           setSelectedCheckId(checkId);
           setOccurrenceIdx(idx);
           focusTargetElement(list[idx]);
@@ -350,19 +400,22 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
     }
     activeElementRef.current = el;
     setActiveCallout(finding.label);
+    setCurrentPage(target.pageNumber);
+    const scrollTarget = (el.querySelector('mark') as HTMLElement | null) || el;
     const pane = scrollRef.current;
     if (pane) {
       const paneRect = pane.getBoundingClientRect();
-      const targetRect = el.getBoundingClientRect();
+      const targetRect = scrollTarget.getBoundingClientRect();
       const nextTop =
         pane.scrollTop + (targetRect.top - paneRect.top) - Math.max(48, pane.clientHeight * 0.35);
       pane.scrollTop = Math.max(0, nextTop);
     } else {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   };
 
   const handleSelectCheck = (check: CheckItem, nextIdx = 0) => {
+    setExpandedCheckIds((prev) => ({ ...prev, [check.id]: true }));
     setSelectedCheckId(check.id);
     const list = targetsByCheckRef.current.get(check.id) || [];
     if (list.length === 0) {
@@ -373,6 +426,13 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
     const safeIdx = ((nextIdx % list.length) + list.length) % list.length;
     setOccurrenceIdx(safeIdx);
     focusTargetElement(list[safeIdx]);
+  };
+
+  const toggleExpandTopic = (check: CheckItem) => {
+    setExpandedCheckIds((prev) => {
+      const nextOpen = !prev[check.id];
+      return { ...prev, [check.id]: nextOpen };
+    });
   };
 
   const jumpToPage = (targetPage1Based: number) => {
@@ -449,24 +509,74 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           {/* Compact Preview Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/70 px-3 py-2">
             <div className="flex items-center gap-2 text-[11.5px]">
-              {pageCount > 0 && (
+              {/* Preview Engine Switcher: Fast Highlight vs LibreOffice WASM PDF 1:1 */}
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setPreviewEngine('fast')}
+                  className={`rounded px-2 py-0.5 transition ${
+                    previewEngine === 'fast'
+                      ? 'bg-[#0B2545] text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  title="Pratinjau cepat dengan sorotan temuan interaktif"
+                >
+                  Sorotan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewEngine('pdf')}
+                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                    previewEngine === 'pdf'
+                      ? 'bg-[#0F766E] text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  title="Pratinjau cetak PDF 1:1 seperti Microsoft Word (LibreOffice WASM lokal)"
+                >
+                  <FileText className="h-3 w-3" />
+                  PDF 1:1
+                </button>
+              </div>
+
+              {(previewEngine === 'pdf' ? pdfPageInfo.totalPages : pageCount) > 0 && (
                 <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1 py-0.5 font-semibold text-slate-700">
                   <button
                     type="button"
-                    onClick={() => jumpToPage(currentPage - 1)}
-                    disabled={currentPage <= 1}
+                    onClick={() => {
+                      if (previewEngine === 'pdf') {
+                        const target = Math.max(1, pdfPageInfo.currentPage - 1);
+                        setPdfPageInfo((prev) => ({ ...prev, currentPage: target }));
+                        setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                      } else {
+                        jumpToPage(currentPage - 1);
+                      }
+                    }}
+                    disabled={(previewEngine === 'pdf' ? pdfPageInfo.currentPage : currentPage) <= 1}
                     className="rounded p-0.5 hover:bg-slate-100 disabled:opacity-30"
                     title="Halaman sebelumnya"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
                   <span className="px-1.5 tabular-nums">
-                    Hal {currentPage} / {pageCount}
+                    Hal {previewEngine === 'pdf' ? pdfPageInfo.currentPage : currentPage} /{' '}
+                    {previewEngine === 'pdf' ? pdfPageInfo.totalPages : pageCount}
                   </span>
                   <button
                     type="button"
-                    onClick={() => jumpToPage(currentPage + 1)}
-                    disabled={currentPage >= pageCount}
+                    onClick={() => {
+                      if (previewEngine === 'pdf') {
+                        const target = Math.min(pdfPageInfo.totalPages, pdfPageInfo.currentPage + 1);
+                        setPdfPageInfo((prev) => ({ ...prev, currentPage: target }));
+                        setPdfJumpReq((prev) => ({ page: target, seq: (prev?.seq || 0) + 1 }));
+                      } else {
+                        jumpToPage(currentPage + 1);
+                      }
+                    }}
+                    disabled={
+                      previewEngine === 'pdf'
+                        ? pdfPageInfo.currentPage >= pdfPageInfo.totalPages
+                        : currentPage >= pageCount
+                    }
                     className="rounded p-0.5 hover:bg-slate-100 disabled:opacity-30"
                     title="Halaman berikutnya"
                   >
@@ -475,16 +585,18 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
                 </div>
               )}
 
-              <span className="hidden items-center gap-2 text-[11px] text-slate-500 sm:inline-flex">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-rose-400" />
-                  Perlu diperbaiki
+              {previewEngine === 'fast' && (
+                <span className="hidden items-center gap-2 text-[11px] text-slate-500 sm:inline-flex">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-rose-400" />
+                    Perlu diperbaiki
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-amber-400" />
+                    Peringatan
+                  </span>
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-amber-400" />
-                  Peringatan
-                </span>
-              </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -556,7 +668,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           </div>
 
           {/* Active Highlight Callout Strip */}
-          {activeCallout && (
+          {previewEngine === 'fast' && activeCallout && (
             <div className="flex items-center justify-between gap-2 border-b border-amber-200/70 bg-amber-50/80 px-3.5 py-1.5 text-[12px] font-medium text-amber-950">
               <span className="truncate">{activeCallout}</span>
               <button
@@ -569,14 +681,29 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
             </div>
           )}
 
-          {/* Paper Canvas */}
+          {/* LibreOffice WASM 1:1 PDF Canvas */}
+          {previewEngine === 'pdf' && (
+            <div className={`min-h-0 overflow-hidden ${viewportHeight}`}>
+              <WasmPdfPreviewPane
+                docxBuffer={buffer}
+                fileName={report.stats.fileName}
+                zoomMode={zoomMode}
+                showMarginGuides={showMarginGuides}
+                onPageInfoChange={setPdfPageInfo}
+                jumpToPageRequest={pdfJumpReq}
+                onSwitchToFast={() => setPreviewEngine('fast')}
+              />
+            </div>
+          )}
+
+          {/* Paper Canvas (Fast Highlight docx-preview — stays mounted for instant toggle back) */}
           <div
             ref={scrollRef}
             onScroll={handleScroll}
             onMouseLeave={() => setHoverNote(null)}
             className={`docx-compare-pane studio-canvas relative overflow-auto p-3 ${viewportHeight} ${
               showMarginGuides ? 'show-margin-guides' : ''
-            }`}
+            } ${previewEngine === 'pdf' ? 'hidden' : ''}`}
           >
             <div ref={styleHostRef} className="hidden" />
 
@@ -641,6 +768,29 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
               </div>
             </div>
 
+            {/* Detected Document Blocks Strip */}
+            {report.detectedBlocks && report.detectedBlocks.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {report.detectedBlocks.map((blk) => (
+                  <span
+                    key={blk.id}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                      blk.found
+                        ? 'bg-slate-100 text-slate-700'
+                        : 'bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        blk.found ? 'bg-teal-600' : 'bg-rose-500'
+                      }`}
+                    />
+                    {blk.label}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {report.autoFixableCount > 0 && (
               <button
                 type="button"
@@ -686,7 +836,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
             </div>
           </div>
 
-          {/* Scrollable Click-to-Jump Issue List */}
+          {/* Scrollable Accordion Topic List (Hide/Unhide per Topic with Full Click-to-Jump Findings) */}
           <div
             className={`divide-y divide-slate-100 overflow-y-auto ${
               isFullscreen ? 'min-h-0 flex-1' : 'h-[500px]'
@@ -699,18 +849,25 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
             ) : (
               filteredChecks.map((item) => {
                 const isSelected = selectedCheckId === item.id;
-                const spotCount = mappedCounts[item.id] || 0;
+                const isExpanded = Boolean(expandedCheckIds[item.id]);
+                const spots = mappedSpots[item.id] || [];
+                const canExpand = item.status !== 'pass';
+
                 return (
                   <div
                     key={item.id}
-                    onClick={() => handleSelectCheck(item, 0)}
-                    className={`cursor-pointer px-4 py-3 transition ${
-                      isSelected
-                        ? 'bg-[#0B2545]/[0.05] ring-1 ring-inset ring-[#0B2545]/20'
-                        : 'hover:bg-slate-50/90'
+                    className={`transition ${
+                      isSelected ? 'bg-[#0B2545]/[0.03]' : 'bg-white'
                     }`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    {/* Accordion Topic Header (Click to Hide / Unhide) */}
+                    <button
+                      type="button"
+                      onClick={() => (canExpand ? toggleExpandTopic(item) : undefined)}
+                      className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition ${
+                        canExpand ? 'hover:bg-slate-50/90' : 'cursor-default'
+                      }`}
+                    >
                       <div className="mt-0.5 shrink-0">
                         {item.status === 'pass' && (
                           <CheckCircle2 className="h-4 w-4 text-teal-600" />
@@ -728,38 +885,18 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
                           <h3 className="text-[12.5px] font-semibold leading-snug text-slate-900">
                             {item.title}
                           </h3>
-                          {spotCount > 0 && (
-                            <div
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 py-0.5 text-[10.5px] font-bold text-slate-700"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {spotCount > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleSelectCheck(item, isSelected ? occurrenceIdx - 1 : 0)
-                                  }
-                                  className="rounded p-0.5 hover:bg-slate-100"
-                                  title="Temuan sebelumnya"
-                                >
-                                  <ChevronLeft className="h-3 w-3" />
-                                </button>
+                          {canExpand && (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {spots.length > 0 && (
+                                <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-slate-700">
+                                  {spots.length} titik
+                                </span>
                               )}
-                              <span className="px-1 tabular-nums">
-                                {isSelected ? `${occurrenceIdx + 1}/${spotCount}` : `${spotCount} titik`}
-                              </span>
-                              {spotCount > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleSelectCheck(item, isSelected ? occurrenceIdx + 1 : 0)
-                                  }
-                                  className="rounded p-0.5 hover:bg-slate-100"
-                                  title="Temuan berikutnya"
-                                >
-                                  <ChevronRight className="h-3 w-3" />
-                                </button>
-                              )}
+                              <ChevronDown
+                                className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180 text-slate-700' : ''
+                                }`}
+                              />
                             </div>
                           )}
                         </div>
@@ -771,28 +908,78 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
                             Bisa dirapikan otomatis
                           </span>
                         )}
+                      </div>
+                    </button>
 
-                        {isSelected && item.status !== 'pass' && (
-                          <div className="mt-2 space-y-1.5 border-t border-slate-200/70 pt-2 text-[11.5px]">
-                            <div className="text-slate-600">
-                              <span className="font-semibold text-slate-800">Standar: </span>
-                              {item.expected}
-                            </div>
-                            <div className="text-slate-600">
-                              <span className="font-semibold text-slate-800">Saran: </span>
-                              {item.recommendation}
-                            </div>
-                            {item.samples && item.samples.length > 0 && (
-                              <ul className="space-y-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
-                                {item.samples.slice(0, 4).map((s, idx) => (
-                                  <li key={idx}>• {s}</li>
-                                ))}
-                              </ul>
-                            )}
+                    {/* Accordion Body: All Findings Listed Directly (Click any item to jump!) */}
+                    {canExpand && isExpanded && (
+                      <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3 text-[11.5px]">
+                        <div className="space-y-1 text-slate-600">
+                          <div>
+                            <span className="font-semibold text-slate-800">Standar: </span>
+                            {item.expected}
                           </div>
+                          <div>
+                            <span className="font-semibold text-slate-800">Saran: </span>
+                            {item.recommendation}
+                          </div>
+                        </div>
+
+                        {spots.length > 0 ? (
+                          <div className="mt-2.5 space-y-1.5">
+                            {spots.map((spot, idx) => {
+                              const isSpotActive = isSelected && occurrenceIdx === idx;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => handleSelectCheck(item, idx)}
+                                  className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                                    isSpotActive
+                                      ? 'border-[#0B2545] bg-[#0B2545]/[0.06] ring-1 ring-[#0B2545]/20'
+                                      : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-0.5 inline-flex h-4.5 min-w-[18px] shrink-0 items-center justify-center rounded text-[10px] font-bold tabular-nums ${
+                                      isSpotActive
+                                        ? 'bg-[#0B2545] text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold leading-snug text-slate-800">
+                                        {spot.label}
+                                      </span>
+                                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500">
+                                        Hal {spot.pageNumber}
+                                      </span>
+                                    </div>
+                                    {spot.textSnippet && (
+                                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                                        "{spot.textSnippet}..."
+                                      </p>
+                                    )}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          item.samples &&
+                          item.samples.length > 0 && (
+                            <ul className="mt-2.5 space-y-1 rounded-xl border border-slate-200/70 bg-white px-3 py-2 text-[11px] text-slate-600">
+                              {item.samples.map((s, idx) => (
+                                <li key={idx}>• {s}</li>
+                              ))}
+                            </ul>
+                          )
                         )}
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })

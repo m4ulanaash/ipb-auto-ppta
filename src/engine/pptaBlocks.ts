@@ -279,7 +279,7 @@ export function buildCoverBlock(ctx: BlockBuildContext): DocBlock {
       ? [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 240, after: 280, line: 240 },
+            spacing: { before: 240, after: 280 },
             children: [
               new ImageRun({
                 data: logoBytes,
@@ -351,7 +351,44 @@ export function buildCoverBlock(ctx: BlockBuildContext): DocBlock {
 }
 
 export function buildDeclarationBlock(ctx: BlockBuildContext): DocBlock {
-  const { data, isEn, workTitle, primaryTitle } = ctx;
+  const { data, isEn, tpl, workTitle, primaryTitle } = ctx;
+  const isGroup = Boolean(tpl.isGroup && data.groupMembers.length > 0);
+  const pronounId = isGroup ? 'kami' : 'saya';
+  const pronounEn = isGroup ? 'We' : 'I';
+  const possEn = isGroup ? 'our' : 'my';
+
+  const signatureNodes: Paragraph[] = isGroup
+    ? data.groupMembers.flatMap((m, idx) => [
+        ...emptyLine(idx === 0 ? 3 : 2),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { line: 240 },
+          children: [pptaTextRun(m.name, { sizePt: 12 })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { line: 240 },
+          children: [
+            pptaTextRun(`${isEn ? 'Student ID (NIM)' : 'NIM'} ${m.nim}`, { sizePt: 12 }),
+          ],
+        }),
+      ])
+    : [
+        ...emptyLine(3),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { line: 240 },
+          children: [pptaTextRun(data.authorName, { sizePt: 12 })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { line: 240 },
+          children: [
+            pptaTextRun(`${isEn ? 'Student ID (NIM)' : 'NIM'} ${data.nim}`, { sizePt: 12 }),
+          ],
+        }),
+      ];
+
   const render = (opts?: { pageBreakBefore?: boolean }): DocChild[] => [
     majorHeading(
       isEn
@@ -361,8 +398,8 @@ export function buildDeclarationBlock(ctx: BlockBuildContext): DocBlock {
     ),
     bodyParagraph(
       isEn
-        ? `I hereby declare that the ${workTitle.toLowerCase()} entitled "${primaryTitle}" is one of the requirements to obtain the degree of ${data.degreeName}. This work is my own, completed under the guidance of my supervisor(s), and has not been submitted in any form to any other higher education institution. Sources of information derived or quoted from published or unpublished works by other authors have been cited in the text and included in the References at the end of this ${workTitle.toLowerCase()}.`
-        : `Dengan ini saya menyatakan bahwa ${workTitle.toLowerCase()} dengan judul "${primaryTitle}" merupakan salah satu syarat untuk memperoleh gelar ${data.degreeName}. Karya ini adalah karya saya dengan arahan dari dosen pembimbing dan belum diajukan dalam bentuk apa pun kepada perguruan tinggi mana pun. Sumber informasi yang berasal atau dikutip dari karya yang diterbitkan maupun tidak diterbitkan dari penulis lain telah disebutkan dalam teks dan dicantumkan dalam Daftar Pustaka di bagian akhir ${workTitle.toLowerCase()} ini.`,
+        ? `${pronounEn} hereby declare that the ${workTitle.toLowerCase()} entitled "${primaryTitle}" is one of the requirements to obtain the degree of ${data.degreeName}. This work is ${possEn} own, completed under the guidance of ${possEn} supervisor(s), and has not been submitted in any form to any other higher education institution. Sources of information derived or quoted from published or unpublished works by other authors have been cited in the text and included in the References at the end of this ${workTitle.toLowerCase()}.`
+        : `Dengan ini ${pronounId} menyatakan bahwa ${workTitle.toLowerCase()} dengan judul "${primaryTitle}" merupakan salah satu syarat untuk memperoleh gelar ${data.degreeName}. Karya ini adalah karya ${pronounId} dengan arahan dari dosen pembimbing dan belum diajukan dalam bentuk apa pun kepada perguruan tinggi mana pun. Sumber informasi yang berasal atau dikutip dari karya yang diterbitkan maupun tidak diterbitkan dari penulis lain telah disebutkan dalam teks dan dicantumkan dalam Daftar Pustaka di bagian akhir ${workTitle.toLowerCase()} ini.`,
       240,
       true,
     ),
@@ -370,19 +407,19 @@ export function buildDeclarationBlock(ctx: BlockBuildContext): DocBlock {
     bodyParagraph(
       isEn
         ? data.usedAi
-          ? `In the preparation of this work, I used the assistance of artificial intelligence, specifically ${data.aiToolsUsed}, for ${data.aiUsageReason}. After using that tool/service, I reviewed and edited the content as necessary and take full responsibility for the content of this final work.`
-          : 'In the preparation of this work, I did not use the assistance of artificial intelligence. I take full responsibility for the entire content of this final work.'
+          ? `In the preparation of this work, the author(s) used generative artificial intelligence (Generative AI) and AI-assisted technologies, specifically ${data.aiToolsUsed}, for ${data.aiUsageReason}. After using that tool/service, the author(s) reviewed and edited the content as necessary and take full responsibility for the content of this publication.`
+          : 'In the preparation of this work, the author(s) did not use generative artificial intelligence (Generative AI) or AI-assisted technologies. The author(s) take full responsibility for the entire content of this publication.'
         : data.usedAi
-          ? `Dalam penyusunan karya ini, saya menggunakan bantuan kecerdasan buatan ${data.aiToolsUsed} untuk ${data.aiUsageReason}. Setelah menggunakan alat/layanan tersebut, saya meninjau dan menyunting konten sesuai kebutuhan serta bertanggung jawab penuh atas isi karya tugas akhir ini.`
-          : 'Dalam penyusunan karya ini, saya tidak menggunakan bantuan kecerdasan buatan. Saya bertanggung jawab penuh atas seluruh isi karya tugas akhir ini.',
+          ? `Dalam penyusunan karya ini, penulis menggunakan kecerdasan buatan generatif (Generative AI) dan teknologi berbantuan AI, yaitu ${data.aiToolsUsed}, untuk ${data.aiUsageReason}. Setelah menggunakan alat/layanan tersebut, penulis meninjau dan menyunting konten sesuai kebutuhan serta bertanggung jawab penuh atas isi publikasi ini.`
+          : 'Dalam penyusunan karya ini, penulis tidak menggunakan kecerdasan buatan generatif (Generative AI) maupun teknologi berbantuan AI. Penulis bertanggung jawab penuh atas seluruh isi publikasi ini.',
       240,
       true,
     ),
     ...emptyLine(1),
     bodyParagraph(
       isEn
-        ? 'I hereby transfer the copyright of my written work to IPB University.'
-        : 'Dengan ini saya melimpahkan hak cipta dari karya tulis saya kepada Institut Pertanian Bogor.',
+        ? `${pronounEn} hereby transfer the copyright of ${possEn} written work to IPB University.`
+        : `Dengan ini ${pronounId} melimpahkan hak cipta dari karya tulis ${pronounId} kepada Institut Pertanian Bogor.`,
       240,
       true,
     ),
@@ -392,19 +429,7 @@ export function buildDeclarationBlock(ctx: BlockBuildContext): DocBlock {
       spacing: { line: 240 },
       children: [pptaTextRun(`Bogor, ${data.graduationMonthYear}`, { sizePt: 12 })],
     }),
-    ...emptyLine(3),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [pptaTextRun(data.authorName, { sizePt: 12 })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      spacing: { line: 240 },
-      children: [
-        pptaTextRun(`${isEn ? 'Student ID (NIM)' : 'NIM'} ${data.nim}`, { sizePt: 12 }),
-      ],
-    }),
+    ...signatureNodes,
   ];
 
   return {

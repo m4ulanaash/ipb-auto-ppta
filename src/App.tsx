@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   FileCheck2,
   FileSearch,
   GraduationCap,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
@@ -14,14 +15,32 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { DocumentWorkbenchView } from './components/DocumentWorkbenchView';
-import { GuideHubView } from './components/GuideHubView';
-import { GuideTopicId } from './components/PptaGuideView';
-import { TemplateBuilderView } from './components/TemplateBuilderView';
-import { ToolHubId, ToolsHubView } from './components/ToolsHubView';
-import { TutorialAudioController } from './components/TutorialView';
+import type { GuideTopicId } from './components/PptaGuideView';
+import type { ToolHubId } from './components/ToolsHubView';
+import type { TutorialAudioController } from './components/TutorialView';
 import { WelcomeTargetTab, WelcomeView } from './components/WelcomeView';
 import { TUTORIAL_CHAPTERS, TutorialTargetTab } from './data/tutorialChapters';
+
+const DocumentWorkbenchView = lazy(() =>
+  import('./components/DocumentWorkbenchView').then((m) => ({
+    default: m.DocumentWorkbenchView,
+  })),
+);
+const TemplateBuilderView = lazy(() =>
+  import('./components/TemplateBuilderView').then((m) => ({
+    default: m.TemplateBuilderView,
+  })),
+);
+const ToolsHubView = lazy(() =>
+  import('./components/ToolsHubView').then((m) => ({
+    default: m.ToolsHubView,
+  })),
+);
+const GuideHubView = lazy(() =>
+  import('./components/GuideHubView').then((m) => ({
+    default: m.GuideHubView,
+  })),
+);
 
 type ActiveTab = 'workbench' | 'template' | 'studio' | 'guide';
 
@@ -486,36 +505,45 @@ export const App: React.FC = () => {
           }`}
         >
           <div key={activeTab} className="animate-view-in">
-            {activeTab === 'workbench' && (
-              <DocumentWorkbenchView
-                sharedDocx={sharedDocx}
-                onSharedDocxChange={setSharedDocx}
-              />
-            )}
-            {activeTab === 'template' && <TemplateBuilderView />}
-            {activeTab === 'studio' && (
-              <ToolsHubView
-                defaultTool={defaultTool}
-                onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
-                onOpenGuideTopic={(t) => {
-                  setGuideDefaultSubView('guide');
-                  setGuideDefaultTopic(t);
-                  navigateApp(false, 'guide');
-                }}
-              />
-            )}
-            {activeTab === 'guide' && (
-              <GuideHubView
-                audio={audioController}
-                onJumpToFeature={handleJumpToFeature}
-                defaultSubView={guideDefaultSubView}
-                defaultTopic={guideDefaultTopic}
-                onOpenTool={(tool) => {
-                  setDefaultTool(tool);
-                  navigateApp(false, 'studio');
-                }}
-              />
-            )}
+            <Suspense
+              fallback={
+                <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
+                  <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
+                  <span className="text-[13px] font-medium">Memuat modul...</span>
+                </div>
+              }
+            >
+              {activeTab === 'workbench' && (
+                <DocumentWorkbenchView
+                  sharedDocx={sharedDocx}
+                  onSharedDocxChange={setSharedDocx}
+                />
+              )}
+              {activeTab === 'template' && <TemplateBuilderView />}
+              {activeTab === 'studio' && (
+                <ToolsHubView
+                  defaultTool={defaultTool}
+                  onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
+                  onOpenGuideTopic={(t) => {
+                    setGuideDefaultSubView('guide');
+                    setGuideDefaultTopic(t);
+                    navigateApp(false, 'guide');
+                  }}
+                />
+              )}
+              {activeTab === 'guide' && (
+                <GuideHubView
+                  audio={audioController}
+                  onJumpToFeature={handleJumpToFeature}
+                  defaultSubView={guideDefaultSubView}
+                  defaultTopic={guideDefaultTopic}
+                  onOpenTool={(tool) => {
+                    setDefaultTool(tool);
+                    navigateApp(false, 'studio');
+                  }}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
 

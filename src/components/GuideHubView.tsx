@@ -150,6 +150,7 @@ export const GuideHubView: React.FC<GuideHubViewProps> = ({
             topic={topic}
             onNavigateTopic={(nextTopic) => {
               if (
+                nextTopic === 'tool-eyd' ||
                 nextTopic === 'tool-si' ||
                 nextTopic === 'tool-dpi' ||
                 nextTopic === 'tool-citation' ||

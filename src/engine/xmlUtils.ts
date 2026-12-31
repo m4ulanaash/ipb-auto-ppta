@@ -108,6 +108,22 @@ export function isInsideTable(el: Element): boolean {
   return false;
 }
 
+/**
+ * Returns true if the element is inside a Word Shape / DrawingML / VML textbox
+ * (<w:txbxContent> or <v:textbox>), such as flowcharts, diagrams, or floating cover frames.
+ */
+export function isInsideTextbox(el: Element): boolean {
+  let curr: Node | null = el.parentNode;
+  while (curr) {
+    if (curr.nodeType === 1) {
+      const tag = (curr as Element).localName;
+      if (tag === 'txbxContent' || tag === 'textbox') return true;
+    }
+    curr = curr.parentNode;
+  }
+  return false;
+}
+
 export function isListParagraph(p: Element): boolean {
   const pPr = getDirectChildByLocalName(p, 'pPr');
   if (!pPr) return false;
@@ -138,8 +154,14 @@ export function isLevel3Subheading(p: Element, styleId: string, trimmed: string)
   if (ilvl !== null) return ilvl >= 2;
 
   // 3. Fallback to paragraph style name when no <w:numPr> is present
-  const lower = styleId.toLowerCase();
-  if (lower.includes('heading3') || lower === '3' || lower.includes('sub-subbab') || lower.includes('subsubbab')) {
+  const lower = styleId.toLowerCase().replace(/\s+/g, '');
+  if (
+    lower.includes('heading3') ||
+    lower === '3' ||
+    lower === 'judul3' ||
+    lower.includes('sub-subbab') ||
+    lower.includes('subsubbab')
+  ) {
     return true;
   }
   return false;
@@ -157,7 +179,10 @@ const FRONT_BACK_HEADING_REGEX =
   /^(ABSTRAK|ABSTRACT|RINGKASAN|SUMMARY|SOROTAN|HIGHLIGHTS|ABSTRAK\s+GRAFIS|GRAPHICAL\s+ABSTRACT|RINGKASAN\s+VISUAL|GRAPHICAL\s+SUMMARY|PRAKATA|KATA\s+PENGANTAR|PREFACE|FOREWORD|DAFTAR\s+ISI|TABLE\s+OF\s+CONTENTS|DAFTAR\s+TABEL|LIST\s+OF\s+TABLES|DAFTAR\s+GAMBAR|LIST\s+OF\s+FIGURES|DAFTAR\s+LAMPIRAN|LIST\s+OF\s+APPENDICES|DAFTAR\s+PUSTAKA|REFERENCES|LAMPIRAN|APPENDICES|RIWAYAT\s+HIDUP|BIOGRAPHY|LEMBAR\s+PENGESAHAN|HALAMAN\s+PENGESAHAN|PERNYATAAN\s+MENGENAI.*|DECLARATION\s+ON\b.*)$/i;
 
 const CHAPTER_HEADING_REGEX =
-  /^(?:(?:BAB|CHAPTER)\s+)?([IVX]{1,4})[\.\s]+(PENDAHULUAN|INTRODUCTION|TINJAUAN\s+PUSTAKA|LITERATURE\s+REVIEW|KERANGKA\s+PEMIKIRAN|METODE(?:\s+PENELITIAN|\s+KAJIAN)?|METHODS?|METODOLOGI(?:\s+PENELITIAN)?|METHODOLOGY|KEADAAN\s+UMUM.*|HASIL\s+DAN\s+PEMBAHASAN|RESULTS?\s+AND\s+DISCUSSION.*|PEMBAHASAN(?:\s+UMUM)?|GENERAL\s+DISCUSSION|SIMPULAN(?:\s+UMUM)?\s+DAN\s+SARAN|KESIMPULAN\s+DAN\s+SARAN|SIMPULAN|KESIMPULAN|(?:GENERAL\s+)?CONCLUSIONS?.*|JADWAL\s+KEGIATAN|RESEARCH\s+SCHEDULE|DESKRIPSI\s+.*|(?:SOFTWARE|PHYSICAL\s+PROTOTYPE|DESIGN|BUSINESS\s+PLAN|POLICY\s+BRIEF|MULTIMEDIA\s+PRODUCT|CASE)\s+DESCRIPTION.*|JUDUL\s+TOPIK.*|TOPIC\s+TITLE.*)$/i;
+  /^(?:(?:BAB|CHAPTER)\s+)?([IVX]{1,4})[\.\s]+(PENDAHULUAN|INTRODUCTION|TINJAUAN\s+PUSTAKA|LITERATURE\s+REVIEW|KERANGKA\s+PEMIKIRAN|METODE(?:\s+PENELITIAN|\s+KAJIAN)?|METHODS?|METODOLOGI(?:\s+PENELITIAN)?|METHODOLOGY|KOLEKSI\s+DATA|KEADAAN\s+UMUM.*|HASIL\s+DAN\s+PEMBAHASAN|RESULTS?\s+AND\s+DISCUSSION.*|PEMBAHASAN(?:\s+UMUM)?|GENERAL\s+DISCUSSION|SIMPULAN(?:\s+UMUM)?\s+DAN\s+SARAN|KESIMPULAN\s+DAN\s+SARAN|SIMPULAN|KESIMPULAN|(?:GENERAL\s+)?CONCLUSIONS?.*|JADWAL\s+KEGIATAN|RESEARCH\s+SCHEDULE|DESKRIPSI\s+.*|(?:SOFTWARE|PHYSICAL\s+PROTOTYPE|DESIGN|BUSINESS\s+PLAN|POLICY\s+BRIEF|MULTIMEDIA\s+PRODUCT|CASE)\s+DESCRIPTION.*|JUDUL\s+TOPIK.*|TOPIC\s+TITLE.*)$/i;
+
+const BARE_CHAPTER_TITLE_REGEX =
+  /^(PENDAHULUAN|INTRODUCTION|TINJAUAN\s+PUSTAKA|LITERATURE\s+REVIEW|KERANGKA\s+PEMIKIRAN|METODE(?:\s+PENELITIAN|\s+KAJIAN)?|METHODS?|METODOLOGI(?:\s+PENELITIAN)?|METHODOLOGY|KOLEKSI\s+DATA|HASIL\s+DAN\s+PEMBAHASAN|RESULTS?\s+AND\s+DISCUSSION|PEMBAHASAN\s+UMUM|GENERAL\s+DISCUSSION|SIMPULAN\s+DAN\s+SARAN|KESIMPULAN\s+DAN\s+SARAN|SIMPULAN\s+UMUM|GENERAL\s+CONCLUSIONS?|JADWAL\s+KEGIATAN)$/i;
 
 const BARE_CHAPTER_REGEX =
   /^(?:BAB|CHAPTER)\s+[IVX0-9]+\s*$/i;
@@ -211,15 +236,33 @@ export function classifyParagraph(
     return 'cover_meta';
   }
 
-  const lowerStyle = styleId.toLowerCase();
-  if (lowerStyle.includes('heading1') || lowerStyle === '1') {
+  const lowerStyle = styleId.toLowerCase().replace(/\s+/g, '');
+  if (lowerStyle === 'judul4' && /^(?:Tabel|Table)\s+\d+/i.test(trimmed)) {
+    return 'caption_table';
+  }
+  if (lowerStyle === 'judul6' && /^(?:Gambar|Figure)\s+\d+/i.test(trimmed)) {
+    return 'caption_figure';
+  }
+  const isExplicitSubStyle =
+    lowerStyle.includes('heading2') ||
+    lowerStyle.includes('heading3') ||
+    lowerStyle === 'judul2' ||
+    lowerStyle === 'judul3' ||
+    lowerStyle.includes('judulsubbab') ||
+    lowerStyle.includes('judulsub-subbab');
+
+  if (
+    !isExplicitSubStyle &&
+    (lowerStyle.includes('heading1') ||
+      lowerStyle === '1' ||
+      lowerStyle === 'judul1' ||
+      lowerStyle === 'judullevel1' ||
+      (BARE_CHAPTER_TITLE_REGEX.test(trimmed) && trimmed === trimmed.toUpperCase()))
+  ) {
     return 'chapter_heading';
   }
   if (
-    lowerStyle.includes('heading2') ||
-    lowerStyle.includes('heading3') ||
-    lowerStyle.includes('judulsubbab') ||
-    lowerStyle.includes('judulsub-subbab') ||
+    isExplicitSubStyle ||
     SUBHEADING_KEYWORDS_REGEX.test(trimmed) ||
     (NUMBERED_SUBHEADING_REGEX.test(trimmed) && !/[;!?]$/.test(trimmed))
   ) {

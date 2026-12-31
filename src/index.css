@@ -172,6 +172,12 @@
   color: #000000;
 }
 
+/* Prevent Tailwind Preflight img/svg { max-width: 100% } from collapsing docx-preview's 0px-wide <wp:wrapNone/> floating images (Cover IPB Logo) & VML textboxes */
+.docx-compare-pane img,
+.docx-compare-pane svg {
+  max-width: none !important;
+}
+
 .docx-compare-pane.show-margin-guides.is-before section.docx-before > article {
   outline: 1px dashed rgba(225, 29, 72, 0.45);
   outline-offset: 0px;

@@ -554,7 +554,12 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
 
   const footnoteParas: Paragraph[] = [];
   let letterIdx = 0;
-  const letters = 'abcdefghij';
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+
+  const ensureFnPeriod = (raw: string) => {
+    const t = raw.trim();
+    return /[.!?]$/.test(t) ? t : `${t}.`;
+  };
 
   if (spec.sourceNote.trim()) {
     const marker = letters[letterIdx++];
@@ -566,7 +571,7 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
         children: [
           new TextRun({ text: marker, font: FONT, size: ptToHalfPoints(10), superScript: true }),
           new TextRun({
-            text: ` ${spec.language === 'en' ? 'Source' : 'Sumber'}: ${spec.sourceNote.trim()}`,
+            text: ` ${spec.language === 'en' ? 'Source' : 'Sumber'}: ${ensureFnPeriod(spec.sourceNote)}`,
             font: FONT,
             size: ptToHalfPoints(10),
           }),
@@ -584,7 +589,7 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
         spacing: { before: footnoteParas.length === 0 ? 60 : 0, after: 20, line: 240 },
         children: [
           new TextRun({ text: marker, font: FONT, size: ptToHalfPoints(10), superScript: true }),
-          new TextRun({ text: ` ${fn.trim()}`, font: FONT, size: ptToHalfPoints(10) }),
+          new TextRun({ text: ` ${ensureFnPeriod(fn)}`, font: FONT, size: ptToHalfPoints(10) }),
         ],
       }),
     );
@@ -599,7 +604,7 @@ export function buildPptaTableDocxNodes(spec: PptaTableSpec): (Paragraph | Table
       spacing: { before: 240, after: 60, line: 240 },
       children: [
         new TextRun({
-          text: `${labelPrefix} ${cleanNum} ${cleanCaption}`,
+          text: `${labelPrefix} ${cleanNum}  ${cleanCaption}`,
           font: FONT,
           size: ptToHalfPoints(12),
           color: '000000',
