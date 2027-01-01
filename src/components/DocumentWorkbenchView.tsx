@@ -119,12 +119,13 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
   const [report, setReport] = useState<ComplianceReport | null>(null);
   const [fixResult, setFixResult] = useState<FormatResult | null>(null);
 
-  // Text input mode state (starts clean; user can click Isi Contoh)
+  // Text input mode state (isolated from .docx state so switching modes never cross-contaminates)
   const [rawText, setRawText] = useState<string>('');
   const [showEmptySettings, setShowEmptySettings] = useState(false);
   const [specimenMode, setSpecimenMode] = useState<'before' | 'after'>('before');
   const [textFileName, setTextFileName] = useState<string>('draft-tugas-akhir-ipb');
   const [lastRawText, setLastRawText] = useState<string | undefined>(undefined);
+  const [textFixResult, setTextFixResult] = useState<FormatResult | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [fixing, setFixing] = useState(false);
@@ -152,7 +153,6 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
     setError(null);
     setFixResult(null);
     setOriginalSnapshot(null);
-    setLastRawText(undefined);
     try {
       const res = await checkDocxCompliance(buffer, {
         fileName,
@@ -175,13 +175,23 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     const lower = file.name.toLowerCase();
+    const maxDocxBytes = 35 * 1024 * 1024;
+    const maxTextBytes = 2 * 1024 * 1024;
     if (lower.endsWith('.docx')) {
+      if (file.size > maxDocxBytes) {
+        setError('Ukuran berkas .docx melebihi batas aman 35 MB. Kompres gambar di dalam Word terlebih dahulu.');
+        return;
+      }
       setInputMode('docx');
       const ab = await file.arrayBuffer();
       await runCheck(ab, file.name);
       return;
     }
     if (lower.endsWith('.md') || lower.endsWith('.txt')) {
+      if (file.size > maxTextBytes) {
+        setError('Ukuran berkas teks/Markdown melebihi batas aman 2 MB.');
+        return;
+      }
       const content = await file.text();
       setInputMode('text');
       setRawText(content);
@@ -251,7 +261,6 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
       });
       setFixResult(res);
       setReport(res.afterReport);
-      setLastRawText(undefined);
       const nextBuf = await res.blob.arrayBuffer();
       setCurrentBuffer(nextBuf);
       setCurrentFileName(res.outputFileName);
@@ -289,8 +298,7 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
         sortKeywords: fixBibliographySup9,
       });
       setLastRawText(rawText);
-      setFixResult(res);
-      setReport(res.afterReport);
+      setTextFixResult(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memformat teks.');
     } finally {
@@ -362,8 +370,8 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
   const settingsGrid = (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <div>
-        <label className="mb-1 block text-[11.5px] font-medium text-slate-500">Jenis Tugas Akhir</label>
-        <select
+        <label htmlFor="dw-field-1" className="mb-1 block text-[11.5px] font-medium text-slate-500">Jenis Tugas Akhir</label>
+        <select id="dw-field-1"
           value={templateId}
           onChange={(e) => updateAndRerun({ templateId: e.target.value as DocumentTemplateId })}
           className={selectCls}
@@ -382,8 +390,9 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-[11.5px] font-medium text-slate-500">Bahasa</label>
+        <label htmlFor="dw-settings-lang" className="mb-1 block text-[11.5px] font-medium text-slate-500">Bahasa Naskah</label>
         <select
+          id="dw-settings-lang"
           value={language}
           onChange={(e) => updateAndRerun({ language: e.target.value as DocumentLanguage })}
           className={selectCls}
@@ -393,8 +402,8 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-[11.5px] font-medium text-slate-500">Spasi Baris</label>
-        <select
+        <label htmlFor="dw-field-2" className="mb-1 block text-[11.5px] font-medium text-slate-500">Spasi Baris</label>
+        <select id="dw-field-2"
           value={spacingMode}
           onChange={(e) => updateAndRerun({ spacingMode: e.target.value as SpacingMode })}
           className={selectCls}
@@ -407,8 +416,9 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-[11.5px] font-medium text-slate-500">Margin Halaman</label>
+        <label htmlFor="dw-settings-margin" className="mb-1 block text-[11.5px] font-medium text-slate-500">Margin Halaman</label>
         <select
+          id="dw-settings-margin"
           value={marginMode}
           onChange={(e) => updateAndRerun({ marginMode: e.target.value as MarginMode })}
           className={selectCls}
@@ -442,7 +452,7 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
     </div>
   );
 
-  const hasLoadedDocx = inputMode === 'docx' && Boolean(report);
+  const hasLoadedDocx = inputMode === 'docx' && Boolean(report && currentBuffer);
 
   return (
     <div className="space-y-4">
@@ -451,7 +461,10 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
         type="file"
         accept=".docx,.md,.txt"
         className="hidden"
-        onChange={(e) => handleFile(e.target.files?.[0])}
+        onChange={(e) => {
+          handleFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
       />
 
       {/* ================= COMPACT ACTIVE BAR (ONCE FILE IS LOADED) ================= */}
@@ -584,10 +597,11 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
               {/* Primary Document Scope (Always Visible Before Upload) */}
               <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                 <div className="sm:col-span-8">
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
+                  <label htmlFor="dw-empty-template" className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
                     Jenis Tugas Akhir
                   </label>
                   <select
+                    id="dw-empty-template"
                     value={templateId}
                     onChange={(e) =>
                       updateAndRerun({ templateId: e.target.value as DocumentTemplateId })
@@ -608,10 +622,11 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
                   </select>
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
-                    Bahasa
+                  <label htmlFor="dw-empty-lang" className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
+                    Bahasa Naskah
                   </label>
                   <select
+                    id="dw-empty-lang"
                     value={language}
                     onChange={(e) =>
                       updateAndRerun({ language: e.target.value as DocumentLanguage })
@@ -664,10 +679,10 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
                 <div className="mt-4 space-y-3">
                   <div className="flex flex-wrap items-end justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <label className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
+                      <label htmlFor="dw-field-3" className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
                         Nama Berkas Hasil
                       </label>
-                      <input
+                      <input id="dw-field-3"
                         type="text"
                         value={textFileName}
                         onChange={(e) => setTextFileName(e.target.value)}
@@ -740,10 +755,10 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
                 {showEmptySettings && (
                   <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
+                      <label htmlFor="dw-field-4" className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
                         Spasi Baris
                       </label>
-                      <select
+                      <select id="dw-field-4"
                         value={spacingMode}
                         onChange={(e) =>
                           updateAndRerun({ spacingMode: e.target.value as SpacingMode })
@@ -758,10 +773,11 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
+                      <label htmlFor="dw-empty-margin" className="mb-1 block text-[11.5px] font-medium text-[#4c5056]">
                         Margin Halaman
                       </label>
                       <select
+                        id="dw-empty-margin"
                         value={marginMode}
                         onChange={(e) =>
                           updateAndRerun({ marginMode: e.target.value as MarginMode })
@@ -955,17 +971,20 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
       )}
 
       {/* ================= POST-FIX VIEW: REVIEW & VISUAL COMPARE ONLY (NO DUPLICATE CHECKLIST) ================= */}
-      {fixResult && (
+      {inputMode === 'docx' && fixResult && (
         <DiffReviewPanel
           result={fixResult}
-          originalFileName={
-            inputMode === 'docx'
-              ? originalSnapshot?.fileName || currentFileName
-              : `${textFileName || 'draft-tugas-akhir-ipb'}.txt`
-          }
-          originalBuffer={inputMode === 'docx' ? originalSnapshot?.buffer ?? null : null}
-          originalRawText={inputMode === 'text' ? lastRawText : undefined}
-          onRestoreOriginal={inputMode === 'docx' && originalSnapshot ? handleRestoreOriginal : undefined}
+          originalFileName={originalSnapshot?.fileName || currentFileName}
+          originalBuffer={originalSnapshot?.buffer ?? null}
+          onRestoreOriginal={originalSnapshot ? handleRestoreOriginal : undefined}
+        />
+      )}
+
+      {inputMode === 'text' && textFixResult && (
+        <DiffReviewPanel
+          result={textFixResult}
+          originalFileName={`${textFileName || 'draft-tugas-akhir-ipb'}.txt`}
+          originalRawText={lastRawText}
         />
       )}
 

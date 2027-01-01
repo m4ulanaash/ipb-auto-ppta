@@ -377,14 +377,15 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ onEnterApp }) => {
             </span>
 
             <span
-              className="welcome-enter mt-4 block sm:mt-4.5"
+              className="welcome-enter mt-7 block sm:mt-6"
               style={{ animationDelay: '0.16s' }}
             >
-              <span
+              <button
+                type="button"
                 key={sweepKey}
                 onClick={() => setSweepKey((k) => k + 1)}
                 title="Klik untuk memutar ulang animasi"
-                className="relative inline-block cursor-pointer select-none px-2.5 py-0.5 text-[#0b2545] sm:px-3"
+                className="relative inline-block cursor-pointer select-none border-0 bg-transparent px-2.5 py-0.5 text-[#0b2545] sm:px-3"
               >
                 {/* Animated selection highlight fill sweeping left -> right */}
                 <span
@@ -410,7 +411,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ onEnterApp }) => {
                     Auto PPTA
                   </span>
                 </span>
-              </span>
+              </button>
             </span>
           </h1>
 
@@ -469,26 +470,31 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ onEnterApp }) => {
 
         {/* Mobile Quick Links Footer (gives 1-tap access to Alat Bantu & Panduan on small screens) */}
         <div
-          className="welcome-enter absolute right-0 bottom-5 left-0 z-10 flex items-center justify-center gap-4 text-[12.5px] font-medium text-[#4c5056] md:hidden"
+          className="welcome-enter absolute right-0 bottom-3 left-0 z-10 flex flex-col items-center gap-1.5 px-4 text-center md:bottom-4"
           style={{ animationDelay: '0.62s' }}
         >
-          <button
-            type="button"
-            onClick={() => onEnterApp('studio')}
-            className="rounded-lg px-2 py-1 transition hover:bg-white hover:text-[#0b2545]"
-          >
-            Alat Bantu
-          </button>
-          <span aria-hidden="true" className="text-[#1b1e23]/20">
-            ·
-          </span>
-          <button
-            type="button"
-            onClick={() => onEnterApp('guide')}
-            className="rounded-lg px-2 py-1 transition hover:bg-white hover:text-[#0b2545]"
-          >
-            Panduan & Tutorial
-          </button>
+          <div className="flex items-center justify-center gap-4 text-[12.5px] font-medium text-[#4c5056] md:hidden">
+            <button
+              type="button"
+              onClick={() => onEnterApp('studio')}
+              className="rounded-lg px-2 py-1 transition hover:bg-white hover:text-[#0b2545]"
+            >
+              Alat Bantu
+            </button>
+            <span aria-hidden="true" className="text-[#1b1e23]/20">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => onEnterApp('guide')}
+              className="rounded-lg px-2 py-1 transition hover:bg-white hover:text-[#0b2545]"
+            >
+              Panduan & Tutorial
+            </button>
+          </div>
+          <p className="text-[11px] leading-snug text-[#4c5056]/75">
+            Alat bantu independen (bukan produk resmi IPB University) · Berkas diproses lokal di perangkat.
+          </p>
         </div>
       </main>
     </div>

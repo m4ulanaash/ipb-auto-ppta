@@ -177,7 +177,7 @@ function buildPlainTextDiffReport(result: FormatResult, originalFileName?: strin
   const afterScore = result.afterReport.overallScore;
 
   lines.push('====================================================================');
-  lines.push('LAPORAN PERUBAHAN NASKAH (IPB AUTO PPTA 2026)');
+  lines.push('LAPORAN PERUBAHAN NASKAH (PPTA PILOT 2026)');
   lines.push('====================================================================');
   if (originalFileName) lines.push(`File Asli     : ${originalFileName}`);
   lines.push(`File Hasil    : ${result.outputFileName}`);
@@ -236,6 +236,12 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
   const [activeTab, setActiveTab] = useState<ReviewTab>(
     hasVisualPrintCompare ? 'print' : diff.textDiffs.length > 0 ? 'text' : 'layout',
   );
+  const effectiveTab: ReviewTab =
+    activeTab === 'print' && !hasVisualPrintCompare
+      ? diff.textDiffs.length > 0
+        ? 'text'
+        : 'layout'
+      : activeTab;
   const [viewMode, setViewMode] = useState<TextDiffViewMode>('inline');
   const [tagFilter, setTagFilter] = useState<'all' | DiffTag>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -356,7 +362,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
                 type="button"
                 onClick={() => setActiveTab('print')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-semibold transition ${
-                  activeTab === 'print'
+                  effectiveTab === 'print'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -369,7 +375,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
               type="button"
               onClick={() => setActiveTab('text')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-semibold transition ${
-                activeTab === 'text'
+                effectiveTab === 'text'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -384,7 +390,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
               type="button"
               onClick={() => setActiveTab('layout')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-semibold transition ${
-                activeTab === 'layout'
+                effectiveTab === 'layout'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -399,7 +405,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
               type="button"
               onClick={() => setActiveTab('checks')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-semibold transition ${
-                activeTab === 'checks'
+                effectiveTab === 'checks'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -412,7 +418,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
             </button>
           </div>
 
-          {activeTab === 'text' && diff.textDiffs.length > 0 && (
+          {effectiveTab === 'text' && diff.textDiffs.length > 0 && (
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11.5px] font-semibold">
               <button
                 type="button"
@@ -455,7 +461,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
         )}
 
         {/* ================= TAB 0: VISUAL SIDE-BY-SIDE DOCX PRINT PREVIEW ================= */}
-        {activeTab === 'print' && hasVisualPrintCompare && (
+        {effectiveTab === 'print' && hasVisualPrintCompare && (
           <DocxVisualCompareView
             beforeBuffer={originalBuffer}
             beforeRawText={originalRawText}
@@ -473,7 +479,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
         )}
 
         {/* ================= TAB 1: PARAGRAPH TEXT DIFFS ================= */}
-        {activeTab === 'text' && (
+        {effectiveTab === 'text' && (
           <div className="space-y-4">
             {diff.textDiffs.length === 0 ? (
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-6 text-center">
@@ -615,7 +621,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
         )}
 
         {/* ================= TAB 2: LAYOUT & FORMAT DIFFS ================= */}
-        {activeTab === 'layout' && (
+        {effectiveTab === 'layout' && (
           <div className="overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-left text-[12.5px]">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -674,7 +680,7 @@ export const DiffReviewPanel: React.FC<DiffReviewPanelProps> = ({
         )}
 
         {/* ================= TAB 3: 18-PARAMETER STATUS TRANSITIONS ================= */}
-        {activeTab === 'checks' && (
+        {effectiveTab === 'checks' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[12px] text-slate-500">

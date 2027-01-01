@@ -454,7 +454,7 @@ const SingleDocxPane: React.FC<SingleDocxPaneProps> = ({
             <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Teks / Markdown Asli (Belum Berformat .docx)
             </div>
-            <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-slate-700">
+            <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-[12px] leading-relaxed text-slate-700">
               {rawTextFallback}
             </pre>
           </div>

@@ -165,7 +165,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
   const [kbbiError, setKbbiError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (topic !== 'tool-eyd' || kbbiDict || kbbiLoading) return;
+    if (topic !== 'tool-eyd' || kbbiDict) return;
     let cancelled = false;
     setKbbiLoading(true);
     setKbbiError(null);
@@ -184,7 +184,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
     return () => {
       cancelled = true;
     };
-  }, [topic, kbbiDict, kbbiLoading]);
+  }, [topic, kbbiDict]);
 
   const eydIssues = eydInput.trim()
     ? detectEydAndAcademicStyleViolations(eydInput, eydCheckTujuan)
@@ -228,6 +228,8 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
   const [gaTitleInput, setGaTitleInput] = useState('');
   const gaContentWords = countContentWordsExcludingPrepositions(gaTitleInput);
   const imgInputRef = useRef<HTMLInputElement>(null);
+  const lastImgUrlRef = useRef<string | null>(null);
+  const [imgError, setImgError] = useState<string | null>(null);
   const [checkedImg, setCheckedImg] = useState<{
     name: string;
     url: string;
@@ -237,6 +239,15 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
     dpiAt14cm: number;
     dpiAt10cm: number;
   } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (lastImgUrlRef.current) {
+        URL.revokeObjectURL(lastImgUrlRef.current);
+        lastImgUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // Citation & Publisher tool state
   const [citationToolMode, setCitationToolMode] = useState<'builder' | 'publishers'>('builder');
@@ -291,6 +302,11 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
 
   const handleImageDpiCheck = async (file: File | undefined) => {
     if (!file) return;
+    setImgError(null);
+    if (file.size > 20 * 1024 * 1024) {
+      setImgError('Ukuran berkas gambar melebihi batas aman 20 MB.');
+      return;
+    }
     const buf = await file.arrayBuffer();
     const bytes = new Uint8Array(buf);
     const url = URL.createObjectURL(file);
@@ -303,7 +319,15 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
         el.src = url;
       });
     }
-    if (!dim) return;
+    if (!dim) {
+      URL.revokeObjectURL(url);
+      setImgError('Dimensi gambar tidak dapat dibaca. Gunakan berkas PNG, JPG, atau WebP yang valid.');
+      return;
+    }
+    if (lastImgUrlRef.current) {
+      URL.revokeObjectURL(lastImgUrlRef.current);
+    }
+    lastImgUrlRef.current = url;
     setCheckedImg({
       name: file.name,
       url,
@@ -343,10 +367,15 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
     }
   };
 
-  const copyText = (key: string, val: string) => {
-    navigator.clipboard?.writeText(val);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1500);
+  const copyText = async (key: string, val: string) => {
+    if (!navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1500);
+    } catch {
+      // Clipboard access blocked or unavailable; keep button state unchanged
+    }
   };
 
   const inputCls =
@@ -422,25 +451,31 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {filteredFaculties.map((f) => (
-            <div
-              key={f.code}
-              className="flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-white p-3.5 transition hover:border-slate-300"
-            >
+          {filteredFaculties.length === 0 ? (
+            <div className="col-span-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-[13px] text-slate-500">
+              Tidak ada fakultas atau warna sampul yang cocok dengan &ldquo;{facultyQuery.trim()}&rdquo;.
+            </div>
+          ) : (
+            filteredFaculties.map((f) => (
               <div
-                className="flex h-11 min-w-[68px] shrink-0 items-center justify-center rounded-lg border border-black/10 px-2 text-[10px] font-extrabold tracking-tight"
-                style={{ backgroundColor: f.coverHex, color: f.inkHex }}
+                key={f.code}
+                className="flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-white p-3.5 transition hover:border-slate-300"
               >
-                {f.code.replace('_', ' ')}
-              </div>
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-slate-900">{f.name}</div>
-                <div className="mt-0.5 text-[12px] text-slate-500">
-                  {f.coverColorName} · {f.bindingType}
+                <div
+                  className="flex h-11 min-w-[68px] shrink-0 items-center justify-center rounded-lg border border-black/10 px-2 text-[10px] font-extrabold tracking-tight"
+                  style={{ backgroundColor: f.coverHex, color: f.inkHex }}
+                >
+                  {f.code.replace('_', ' ')}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-slate-900">{f.name}</div>
+                  <div className="mt-0.5 text-[12px] text-slate-500">
+                    {f.coverColorName} · {f.bindingType}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     );
@@ -712,7 +747,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
           <div className="mt-5 space-y-4">
             <div>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <label className="text-[12.5px] font-semibold text-[#1b1e23]">
+                <label htmlFor="pg-eyd-input" className="text-[12.5px] font-semibold text-[#1b1e23]">
                   Paragraf Uji
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[#4c5056]">
@@ -726,6 +761,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 </label>
               </div>
               <textarea
+                id="pg-eyd-input"
                 rows={5}
                 value={eydInput}
                 onChange={(e) => setEydInput(e.target.value)}
@@ -1049,10 +1085,11 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
 
         <div className="mt-5 space-y-4">
           <div>
-            <label className="mb-1.5 block text-[12.5px] font-semibold text-[#1b1e23]">
+            <label htmlFor="pg-si-input" className="mb-1.5 block text-[12.5px] font-semibold text-[#1b1e23]">
               Paragraf Uji
             </label>
             <textarea
+              id="pg-si-input"
               rows={4}
               value={sup4Input}
               onChange={(e) => setSup4Input(e.target.value)}
@@ -1132,7 +1169,10 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
-              onChange={(e) => handleImageDpiCheck(e.target.files?.[0])}
+              onChange={(e) => {
+                handleImageDpiCheck(e.target.files?.[0]);
+                e.target.value = '';
+              }}
             />
             {checkedImg && (
               <button
@@ -1147,9 +1187,17 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
         </div>
 
         {/* Visual title word counter */}
+        {imgError && (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-medium text-rose-800"
+          >
+            {imgError}
+          </div>
+        )}
         <div className="mt-5">
           <div className="mb-1.5 flex items-center justify-between">
-            <label className="text-[12.5px] font-semibold text-slate-700">
+            <label htmlFor="pg-ga-title" className="text-[12.5px] font-semibold text-slate-700">
               Cek Panjang Judul Gambar / Abstrak Grafis (Maks. 6 Kata Inti)
             </label>
             <span
@@ -1161,6 +1209,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
             </span>
           </div>
           <input
+            id="pg-ga-title"
             type="text"
             value={gaTitleInput}
             onChange={(e) => setGaTitleInput(e.target.value)}
@@ -1260,8 +1309,8 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
   if (topic === 'tool-citation') {
     return (
       <div className={cardCls}>
-        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="min-w-0">
             <h2 className="text-[18px] font-bold tracking-tight text-slate-900">
               Format Sitasi &amp; Singkatan Penerbit
             </h2>
@@ -1269,7 +1318,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
               Susun daftar pustaka bergaya CSE edisi ke-9 atau cari singkatan resmi nama penerbit.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 text-[12.5px] font-semibold">
               <button
                 type="button"
@@ -1345,13 +1394,14 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
           <div className="mt-5 space-y-5">
             {/* Search by DOI or Title */}
             <div>
-              <label className="mb-1.5 block text-[12.5px] font-semibold text-slate-700">
+              <label htmlFor="pg-cr-query" className="mb-1.5 block text-[12.5px] font-semibold text-slate-700">
                 Cari Otomatis dari DOI atau Judul Artikel
               </label>
               <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-1.5 transition focus-within:border-[#0B2545] focus-within:bg-white sm:flex-row sm:items-center">
                 <div className="flex flex-1 items-center gap-2 px-2">
                   <Search className="h-4 w-4 shrink-0 text-slate-400" />
                   <input
+                    id="pg-cr-query"
                     type="text"
                     value={crQuery}
                     onChange={(e) => setCrQuery(e.target.value)}
@@ -1385,10 +1435,11 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
             {/* Form */}
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-6">
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-cite-type" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   Jenis Pustaka
                 </label>
                 <select
+                  id="pg-cite-type"
                   value={citeType}
                   onChange={(e) => setCiteType(e.target.value as ReferenceType)}
                   className={inputCls}
@@ -1403,14 +1454,14 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 </select>
               </div>
               <div className="sm:col-span-3">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-field-1" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   {citeType === 'legal'
                     ? 'Singkatan Dokumen (mis. UU / Permen)'
                     : citeType === 'patent'
                       ? 'Nama Penemu Paten'
                       : 'Nama Penulis (kosongkan jika tanpa penulis)'}
                 </label>
-                <input
+                <input id="pg-field-1"
                   type="text"
                   value={authors}
                   onChange={(e) => setAuthors(e.target.value)}
@@ -1423,10 +1474,10 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 />
               </div>
               <div className="sm:col-span-1">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-field-2" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   Tahun
                 </label>
-                <input
+                <input id="pg-field-2"
                   type="text"
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
@@ -1434,10 +1485,10 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 />
               </div>
               <div className="sm:col-span-6">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-field-3" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   {citeType === 'legal' ? 'Nama Lengkap Peraturan / Dokumen Legal' : 'Judul Karya'}
                 </label>
-                <input
+                <input id="pg-field-3"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -1445,7 +1496,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 />
               </div>
               <div className="sm:col-span-4">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-field-4" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   {citeType === 'book'
                     ? 'Nama Penerbit'
                     : citeType === 'patent'
@@ -1456,7 +1507,7 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                           ? 'Keterangan Tambahan (Opsional)'
                           : 'Nama Jurnal / Prosiding / Institusi'}
                 </label>
-                <input
+                <input id="pg-field-4"
                   type="text"
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
@@ -1464,10 +1515,10 @@ export const PptaGuideView: React.FC<PptaGuideViewProps> = ({ topic, onNavigateT
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                <label htmlFor="pg-field-5" className="mb-1 block text-[12px] font-semibold text-slate-600">
                   {citeType === 'patent' ? 'Nomor Paten' : 'Kota (Opsional)'}
                 </label>
-                <input
+                <input id="pg-field-5"
                   type="text"
                   value={citeType === 'patent' ? doiOrUrl : city}
                   onChange={(e) =>

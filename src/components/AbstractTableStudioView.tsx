@@ -60,13 +60,15 @@ const BLANK_ABSTRACT_FIELDS: AbstractBuilderFields = {
   implication: '',
 };
 
+const MAX_DOCX_BYTES = 35 * 1024 * 1024;
+
 const SAMPLE_ABSTRACT_FIELDS: AbstractBuilderFields = {
   language: 'id',
   authorName: 'Nadia Kusuma Wardani',
   title: 'Pengaruh Dosis Pupuk Organik Cair Limbah Ikan terhadap Pertumbuhan Selada Hidroponik',
   supervisors: 'Prof. Dr. Ir. Sandra Arifin Aziz, M.S. dan Dr. Ir. Ahmad Junaedi, M.Si.',
   background:
-    'Ketergantungan budidaya selada hidroponik terhadap nutrisi sintetis AB-mix meningkatkan biaya produksi usaha skala kecil',
+    'Ketergantungan budi daya selada hidroponik terhadap nutrisi sintetis AB-mix meningkatkan biaya produksi usaha skala kecil',
   objective:
     'Penelitian ini bertujuan menganalisis pengaruh penambahan pupuk organik cair limbah ikan terhadap pertumbuhan vegetatif dan bobot panen selada hidroponik',
   method:
@@ -182,19 +184,31 @@ export const AbstractTableStudioView: React.FC<AbstractTableStudioViewProps> = (
         highlightsId: isIdSource ? generatedAbs.highlights : translatedHighlights,
       });
       saveAs(blob, 'Abstrak_Bilingual_Sorotan_PPTA_IPB_2026.docx');
+    } catch (err) {
+      setTranslateError(
+        err instanceof Error ? `Gagal membuat berkas .docx abstrak (${err.message}).` : 'Gagal membuat berkas .docx abstrak.',
+      );
     } finally {
       setDownloadingAbs(false);
     }
   };
 
-  const handleCopyAbstract = () => {
+  const handleCopyAbstract = async () => {
     const primaryBlock = `${generatedAbs.paragraph}\n\n${absFields.language === 'en' ? 'Keywords' : 'Kata kunci'}: ${activeKeywords.join(', ')}`;
     const translatedBlock = translatedAbstract.trim()
       ? `\n\n---\n\n${translatedAbstract}\n\n${targetLang === 'en' ? 'Keywords' : 'Kata kunci'}: ${translatedKeywords.join(', ')}`
       : '';
-    navigator.clipboard?.writeText(primaryBlock + translatedBlock);
-    setCopiedAbs(true);
-    setTimeout(() => setCopiedAbs(false), 1600);
+    if (!navigator.clipboard?.writeText) {
+      setTranslateError('Clipboard tidak tersedia di peramban ini. Silakan salin manual.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(primaryBlock + translatedBlock);
+      setCopiedAbs(true);
+      setTimeout(() => setCopiedAbs(false), 1600);
+    } catch {
+      setTranslateError('Izin clipboard ditolak. Silakan salin teks abstrak secara manual.');
+    }
   };
 
   const handleApplyToTemplate = () => {
@@ -400,17 +414,37 @@ ${notesHtml.join('\n')}
       setCopiedTable(true);
       setTimeout(() => setCopiedTable(false), 2000);
     } catch {
-      await navigator.clipboard?.writeText(plain);
-      setCopiedTable(true);
-      setTimeout(() => setCopiedTable(false), 2000);
+      if (!navigator.clipboard?.writeText) {
+        setInjectFeedback({
+          type: 'err',
+          text: 'Clipboard tidak tersedia di peramban ini. Gunakan Unduh Word (.docx).',
+        });
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(plain);
+        setCopiedTable(true);
+        setTimeout(() => setCopiedTable(false), 2000);
+      } catch {
+        setInjectFeedback({
+          type: 'err',
+          text: 'Izin clipboard ditolak. Gunakan Unduh Word (.docx) sebagai alternatif.',
+        });
+      }
     }
   };
 
   const handleDownloadTableDocx = async () => {
     setDownloadingTbl(true);
+    setInjectFeedback(null);
     try {
       const blob = await generatePptaTableDocx(tableSpec);
       saveAs(blob, `Tabel_${tableSpec.tableNumber.replace(/[^0-9.]/g, '') || '1'}_PPTA_IPB_2026.docx`);
+    } catch (err) {
+      setInjectFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal membuat berkas .docx tabel.',
+      });
     } finally {
       setDownloadingTbl(false);
     }
@@ -418,6 +452,14 @@ ${notesHtml.join('\n')}
 
   const handleInjectTableToDocx = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > MAX_DOCX_BYTES) {
+      setInjectFeedback({
+        type: 'err',
+        text: 'Ukuran berkas .docx melebihi batas aman 35 MB. Kompres gambar di dalam Word terlebih dahulu.',
+      });
+      if (injectInputRef.current) injectInputRef.current.value = '';
+      return;
+    }
     setInjectingTbl(true);
     setInjectFeedback(null);
     try {
@@ -542,8 +584,8 @@ ${notesHtml.join('\n')}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="text-[11px] font-semibold text-slate-600">Nama Penulis</label>
-                <input
+                <label htmlFor="at-field-1" className="text-[11px] font-semibold text-slate-600">Nama Penulis</label>
+                <input id="at-field-1"
                   type="text"
                   value={absFields.authorName}
                   onChange={(e) => setAbsFields({ ...absFields, authorName: e.target.value })}
@@ -551,8 +593,8 @@ ${notesHtml.join('\n')}
                 />
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-slate-600">Pembimbing</label>
-                <input
+                <label htmlFor="at-field-2" className="text-[11px] font-semibold text-slate-600">Pembimbing</label>
+                <input id="at-field-2"
                   type="text"
                   value={absFields.supervisors}
                   onChange={(e) => setAbsFields({ ...absFields, supervisors: e.target.value })}
@@ -562,8 +604,8 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-600">Judul Tugas Akhir</label>
-              <input
+              <label htmlFor="at-field-3" className="text-[11px] font-semibold text-slate-600">Judul Tugas Akhir</label>
+              <input id="at-field-3"
                 type="text"
                 value={absFields.title}
                 onChange={(e) => setAbsFields({ ...absFields, title: e.target.value })}
@@ -572,10 +614,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-4" className="text-[11px] font-semibold text-slate-700">
                 1. Latar Belakang Singkat (1 kalimat)
               </label>
-              <textarea
+              <textarea id="at-field-4"
                 rows={2}
                 value={absFields.background}
                 onChange={(e) => setAbsFields({ ...absFields, background: e.target.value })}
@@ -584,10 +626,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-5" className="text-[11px] font-semibold text-slate-700">
                 2. Tujuan Tugas Akhir (Kata kerja terukur)
               </label>
-              <textarea
+              <textarea id="at-field-5"
                 rows={2}
                 value={absFields.objective}
                 onChange={(e) => setAbsFields({ ...absFields, objective: e.target.value })}
@@ -596,10 +638,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-6" className="text-[11px] font-semibold text-slate-700">
                 3. Metode / Pendekatan
               </label>
-              <textarea
+              <textarea id="at-field-6"
                 rows={2}
                 value={absFields.method}
                 onChange={(e) => setAbsFields({ ...absFields, method: e.target.value })}
@@ -608,10 +650,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-7" className="text-[11px] font-semibold text-slate-700">
                 4. Hasil &amp; Temuan Baru (Penekanan Utama + Angka Kunci)
               </label>
-              <textarea
+              <textarea id="at-field-7"
                 rows={2}
                 value={absFields.results}
                 onChange={(e) => setAbsFields({ ...absFields, results: e.target.value })}
@@ -620,10 +662,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-8" className="text-[11px] font-semibold text-slate-700">
                 5. Implikasi / Manfaat Temuan
               </label>
-              <textarea
+              <textarea id="at-field-8"
                 rows={2}
                 value={absFields.implication}
                 onChange={(e) => setAbsFields({ ...absFields, implication: e.target.value })}
@@ -632,10 +674,10 @@ ${notesHtml.join('\n')}
             </div>
 
             <div className="border-t border-slate-100 pt-3">
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label htmlFor="at-field-9" className="text-[11px] font-semibold text-slate-700">
                 Kata Kunci Kustom (kosongkan untuk auto-ekstrak &amp; urut abjad otomatis)
               </label>
-              <input
+              <input id="at-field-9"
                 type="text"
                 value={customKeywords}
                 onChange={(e) => setCustomKeywords(e.target.value)}
@@ -829,7 +871,7 @@ ${notesHtml.join('\n')}
       {mode === 'table' && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           {/* Left: Table Editor */}
-          <div className="space-y-4 rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-7">
+          <div className="min-w-0 space-y-4 rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[15px] font-bold text-slate-900">
                 Data Tabel
@@ -888,17 +930,27 @@ ${notesHtml.join('\n')}
 
             {pasteBoxOpen && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-                <label className="text-xs font-bold text-emerald-950">
+                <label htmlFor="at-field-10" className="text-xs font-bold text-emerald-950">
                   Copy tabel dari Microsoft Excel / Google Sheets / SPSS lalu Paste di sini:
                 </label>
-                <textarea
+                <textarea id="at-field-10"
                   rows={5}
                   value={pasteInput}
-                  onChange={(e) => setPasteInput(e.target.value)}
+                  onChange={(e) => {
+                    setPasteInput(e.target.value);
+                    if (pasteError) setPasteError(null);
+                  }}
                   placeholder={"Perlakuan\tTinggi (cm)\tBobot (g)\nKontrol\t42,5\t18,2\nPupuk A\t51,3\t24,8"}
                   className="mt-2 w-full rounded-lg border border-emerald-200 bg-white p-2.5 font-mono text-xs"
                 />
-                {pasteError && <p className="mt-1 text-xs text-rose-700">{pasteError}</p>}
+                {pasteError && (
+                  <p
+                    role="alert"
+                    className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800"
+                  >
+                    {pasteError}
+                  </p>
+                )}
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
@@ -921,8 +973,8 @@ ${notesHtml.join('\n')}
             {/* Caption & Table Settings */}
             <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
               <div className="sm:col-span-2">
-                <label className="block text-[11.5px] font-semibold text-slate-600">Bahasa</label>
-                <select
+                <label htmlFor="at-field-11" className="block text-[11.5px] font-semibold text-slate-600">Bahasa</label>
+                <select id="at-field-11"
                   value={tableSpec.language}
                   onChange={(e) =>
                     setTableSpec({ ...tableSpec, language: e.target.value as DocumentLanguage })
@@ -934,19 +986,19 @@ ${notesHtml.join('\n')}
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[11.5px] font-semibold text-slate-600">Nomor</label>
-                <input
+                <label htmlFor="at-field-12" className="block text-[11.5px] font-semibold text-slate-600">Nomor</label>
+                <input id="at-field-12"
                   type="text"
                   value={tableSpec.tableNumber}
                   onChange={(e) => setTableSpec({ ...tableSpec, tableNumber: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold"
                 />
               </div>
-              <div className="sm:col-span-6">
-                <label className="block text-[11.5px] font-semibold text-slate-600">
+              <div className="sm:col-span-5">
+                <label htmlFor="at-field-13" className="block text-[11.5px] font-semibold text-slate-600">
                   Judul Tabel
                 </label>
-                <input
+                <input id="at-field-13"
                   type="text"
                   value={tableSpec.caption}
                   onChange={(e) => setTableSpec({ ...tableSpec, caption: e.target.value })}
@@ -954,9 +1006,9 @@ ${notesHtml.join('\n')}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11.5px] font-semibold text-slate-600">Font Isi</label>
-                <select
+              <div className="sm:col-span-3">
+                <label htmlFor="at-field-14" className="block text-[11.5px] font-semibold text-slate-600">Font Isi</label>
+                <select id="at-field-14"
                   value={tableSpec.fontSizePt}
                   onChange={(e) =>
                     setTableSpec({ ...tableSpec, fontSizePt: Number(e.target.value) as 10 | 11 | 12 })
@@ -1000,6 +1052,8 @@ ${notesHtml.join('\n')}
                               <button
                                 type="button"
                                 onClick={() => removeColumn(ci)}
+                                aria-label={`Hapus kolom ${h || ci + 1}`}
+                                title={`Hapus kolom ${h || ci + 1}`}
                                 className="rounded p-1 text-slate-400 hover:text-rose-600"
                               >
                                 <Trash2 className="h-3 w-3" />
@@ -1029,6 +1083,8 @@ ${notesHtml.join('\n')}
                         <button
                           type="button"
                           onClick={() => removeRow(ri)}
+                          aria-label={`Hapus baris ${ri + 1}`}
+                          title={`Hapus baris ${ri + 1}`}
                           className="text-slate-400 hover:text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1059,10 +1115,10 @@ ${notesHtml.join('\n')}
 
             <div className="space-y-3 border-t border-slate-100 pt-3">
               <div>
-                <label className="block text-[11.5px] font-semibold text-slate-700">
+                <label htmlFor="at-field-15" className="block text-[11.5px] font-semibold text-slate-700">
                   Sumber Tabel
                 </label>
-                <input
+                <input id="at-field-15"
                   type="text"
                   value={tableSpec.sourceNote}
                   onChange={(e) => setTableSpec({ ...tableSpec, sourceNote: e.target.value })}
@@ -1072,9 +1128,9 @@ ${notesHtml.join('\n')}
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[11.5px] font-semibold text-slate-700">
+                  <span className="block text-[11.5px] font-semibold text-slate-700">
                     Catatan Kaki
-                  </label>
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -1089,6 +1145,7 @@ ${notesHtml.join('\n')}
                   <div key={fi} className="flex items-center gap-2">
                     <input
                       type="text"
+                      aria-label={`Catatan kaki ${fi + 1}`}
                       value={fn}
                       onChange={(e) => {
                         const next = [...tableSpec.footnotes];
@@ -1120,7 +1177,7 @@ ${notesHtml.join('\n')}
           </div>
 
           {/* Right: Open-Table Preview + Direct Copy to Word/Docs + Download .docx */}
-          <div className="flex flex-col justify-between rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-5">
+          <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#1b1e23]/10 bg-white p-6 xl:col-span-5">
             <div>
               <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1b1e23]">
                 Pratinjau Tabel
@@ -1241,7 +1298,10 @@ ${notesHtml.join('\n')}
                   type="file"
                   accept=".docx"
                   className="hidden"
-                  onChange={(e) => handleInjectTableToDocx(e.target.files?.[0])}
+                  onChange={(e) => {
+                    handleInjectTableToDocx(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
                 <button
                   type="button"

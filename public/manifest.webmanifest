@@ -1,0 +1,21 @@
+{
+  "name": "PPTA Pilot — Tugas Akhir IPB 2026",
+  "short_name": "PPTA Pilot",
+  "description": "Alat bantu independen lokal di peramban untuk memeriksa, merapikan, dan menyusun naskah tugas akhir sesuai PPTA IPB University 2026.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7faff",
+  "theme_color": "#0B2545",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/ipb-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

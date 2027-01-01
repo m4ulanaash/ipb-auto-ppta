@@ -41,7 +41,8 @@ export const ScoreRing: React.FC<ScoreRingProps> = ({
       className="relative inline-flex shrink-0 flex-col items-center justify-center"
       style={{ width: size, height: size }}
     >
-      <svg width={size} height={size} className="-rotate-90">
+      <svg width={size} height={size} className="-rotate-90" role="img" aria-label={`Skor kepatuhan ${clamped}%`}>
+        <title>Skor kepatuhan {clamped}%</title>
         <circle
           cx={size / 2}
           cy={size / 2}

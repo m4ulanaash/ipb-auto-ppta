@@ -309,7 +309,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
                   ref={videoRef}
                   src={FULL_TUTORIAL_VIDEO_URL}
                   playsInline
-                  preload="metadata"
+                  preload="none"
                   onClick={handleVideoTogglePlay}
                   onDoubleClick={handleToggleFullscreen}
                   onTimeUpdate={handleVideoTimeUpdate}
@@ -442,9 +442,9 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
                 <div className="text-[12px] font-semibold text-[#0f766e]">
                   Bab {videoTimestamps[activeVideoChapter]?.number}
                 </div>
-                <h3 className="mt-0.5 text-[16px] font-semibold tracking-[-0.01em] text-[#1b1e23]">
+                <h2 className="mt-0.5 text-[16px] font-semibold tracking-[-0.01em] text-[#1b1e23]">
                   {videoTimestamps[activeVideoChapter]?.title}
-                </h3>
+                </h2>
                 <p className="mt-0.5 text-[12.5px] text-[#4c5056]">
                   {videoTimestamps[activeVideoChapter]?.subtitle}
                 </p>
@@ -492,7 +492,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
                       {formatTime(ch.startSec)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-semibold">{ch.title}</div>
+                      <div className="text-[13px] leading-snug font-semibold">{ch.title}</div>
                       <div
                         className={`mt-0.5 text-[11px] ${
                           isCurr ? 'text-white/70' : 'text-slate-400'
@@ -558,7 +558,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-semibold">{ch.title}</div>
+                      <div className="text-[13px] leading-snug font-semibold">{ch.title}</div>
                       <div
                         className={`mt-0.5 flex items-center gap-2 text-[11px] ${
                           isCurrent ? 'text-white/70' : 'text-slate-400'

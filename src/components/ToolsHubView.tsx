@@ -74,11 +74,12 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
       {/* Mobile Compact Tool Selector */}
       <div className="lg:hidden">
-        <label className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+        <label htmlFor="tools-mobile-select" className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
           <Wrench className="h-3.5 w-3.5 text-[#0B2545]" />
           Pilih Alat Bantu
         </label>
         <select
+          id="tools-mobile-select"
           value={activeTool}
           onChange={(e) => setActiveTool(e.target.value as ToolHubId)}
           className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:border-[#0B2545] focus:outline-none"
@@ -96,7 +97,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
       </div>
 
       {/* Desktop Left Navigation */}
-      <aside className="hidden w-60 shrink-0 lg:sticky lg:top-[72px] lg:block">
+      <aside className="hidden w-[252px] shrink-0 lg:sticky lg:top-[72px] lg:block">
         <nav
           aria-label="Navigasi alat bantu"
           className="space-y-5 rounded-2xl border border-[#1b1e23]/10 bg-white p-3.5"
@@ -113,6 +114,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     <li key={item.id}>
                       <button
                         type="button"
+                        aria-current={active ? 'page' : undefined}
                         onClick={() => setActiveTool(item.id)}
                         className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] transition ${
                           active
@@ -123,7 +125,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                         <span className={active ? 'text-white' : 'text-[#4c5056]/70'}>
                           {item.icon}
                         </span>
-                        <span className="truncate">{item.label}</span>
+                        <span className="leading-snug">{item.label}</span>
                       </button>
                     </li>
                   );

@@ -153,7 +153,10 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const update = () => setContainerWidth(Math.max(300, el.clientWidth - 28));
+    const update = () => {
+      if (el.clientWidth <= 0) return;
+      setContainerWidth(Math.max(300, el.clientWidth - 28));
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -771,23 +774,32 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
             {/* Detected Document Blocks Strip */}
             {report.detectedBlocks && report.detectedBlocks.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {report.detectedBlocks.map((blk) => (
-                  <span
-                    key={blk.id}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                      blk.found
-                        ? 'bg-slate-100 text-slate-700'
-                        : 'bg-rose-50 text-rose-700'
-                    }`}
-                  >
+                {report.detectedBlocks.map((blk) => {
+                  const isOptionalMissing = !blk.found && blk.id === 'tables';
+                  return (
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        blk.found ? 'bg-teal-600' : 'bg-rose-500'
+                      key={blk.id}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                        blk.found
+                          ? 'bg-slate-100 text-slate-700'
+                          : isOptionalMissing
+                            ? 'bg-slate-100 text-slate-500'
+                            : 'bg-rose-50 text-rose-700'
                       }`}
-                    />
-                    {blk.label}
-                  </span>
-                ))}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          blk.found
+                            ? 'bg-teal-600'
+                            : isOptionalMissing
+                              ? 'bg-slate-400'
+                              : 'bg-rose-500'
+                        }`}
+                      />
+                      {blk.label}
+                    </span>
+                  );
+                })}
               </div>
             )}
 

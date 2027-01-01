@@ -464,7 +464,9 @@ export function runLanguageAndSup4Checks(ctx: ParsedDocxContext): CheckItem[] {
     actual:
       uniqueEyd.length === 0
         ? 'Bahasa ilmiah pada bab isi sudah rapi'
-        : `${uniqueEyd.length} catatan kebahasaan di bab isi`,
+        : eydFindings.length > uniqueEyd.length
+          ? `${eydFindings.length} titik catatan kebahasaan di bab isi`
+          : `${uniqueEyd.length} catatan kebahasaan di bab isi`,
     recommendation:
       'Ganti kata tidak baku (analisa→analisis, budidaya→budi daya), hindari "saya/kita/dimana", dan kembangkan paragraf satu kalimat.',
     autoFixable: eydViolations.length > 0,

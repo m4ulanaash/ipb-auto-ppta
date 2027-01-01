@@ -75,8 +75,9 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
 - **Penyempurnaan `ta_kelompok` & Transparansi UI:**
   - Melengkapi `ta_kelompok` di `src/engine/pptaBlocks.ts`: seluruh nama anggota kelompok kini tampil di Sampul, Pernyataan (*"kami"*), Sorotan, Abstrak/Ringkasan, Lembar Pengesahan (Nama & NIM bernomor), serta subbagian Riwayat Hidup per anggota.
   - Menambahkan catatan jujur di UI untuk pemasangan manual Watermark resmi IPB dan pemeriksaan ulang penomoran halaman Romawi→Arab di Microsoft Word.
-- **Automated Engine Test Suite & Optimasi Bundle:**
-  - Menambahkan [scripts/test-engine.ts](scripts/test-engine.ts) (`npm run test:engine`) dengan **85 assertion lulus (0 gagal)** mencakup uji anti-destruksi, idempotency, simetri checker, KBBI VI, proteksi Zotero/Mendeley & OMML, serta *round-trip* seluruh 16 templat resmi.
+- **Automated Engine & Browser E2E Test Suite & Optimasi Bundle:**
+  - Menambahkan [scripts/test-engine.ts](scripts/test-engine.ts) (`npm run test:engine`) dengan **95 assertion lulus (0 gagal)** mencakup uji anti-destruksi, idempotency, simetri checker, KBBI VI, proteksi Zotero/Mendeley & OMML, konsistensi rilis, serta *round-trip* seluruh 16 templat resmi.
+  - Menambahkan suite E2E browser deterministik lokal berbasis `e2e` + `@e2e-dev/web` ([e2e.config.ts](e2e.config.ts), `tests/*.e2e.ts`, `npm run test:e2e`) dengan **19 test lulus (0 gagal)** tanpa API key AI maupun koneksi eksternal, terintegrasi di [ci.yml](.github/workflows/ci.yml) pada Node 24.
   - Menghapus dead code (`AutoCheckerView.tsx`, `AutoFormatterView.tsx`) serta menerapkan `React.lazy()` + `manualChunks` sehingga entry bundle JS turun dari ~972 KB menjadi ~40 KB (~12 KB gzip).
 
 ---
@@ -95,7 +96,8 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
 | `src/engine/pptaBlocks.ts` | Kumpulan blok modular per bagian dokumen, resep per jalur tugas akhir (termasuk `ta_kelompok`), dan komposer deterministik `composeBlocksIntoSections`. |
 | `src/engine/pptaGenerator.ts` | Orkestrator pembuatan dokumen `.docx` untuk 16 templat, post-processing XML (`mirrorMargins` & TOC), serta ekspor 1 bab mandiri (`generateSingleChapterDocx`). |
 | `src/engine/latexExporter.ts` | Ekspor paket `.zip` siap kompilasi Overleaf (`biblatex` + `biber`). |
-| `scripts/test-engine.ts` | Automated test suite (`npm run test:engine`) dengan 85 assertion (anti-destruksi, idempotency, KBBI VI, Zotero/OMML, & round-trip 16 templat). |
+| `scripts/test-engine.ts` | Automated test suite (`npm run test:engine`) dengan 95 assertion (anti-destruksi, idempotency, KBBI VI, Zotero/OMML, konsistensi rilis, & round-trip 16 templat). |
+| `e2e.config.ts` & `tests/*.e2e.ts` | Suite E2E browser deterministik lokal (`npm run test:e2e`) dengan 19 test lintas Welcome/Routing, Workbench, Tools Hub, dan Builder/Guide (Node 24 CI). |
 | `src/components/DiffReviewPanel.tsx`, `DocxVisualCompareView.tsx`, `AnnotatedDocxPreview.tsx`, & `WasmPdfPreviewPane.tsx` | UI Review perubahan teks/layout/18-parameter, Pratinjau Cetak Side-by-Side `.docx`, Pratinjau Anotasi Interaktif, dan Pratinjau PDF 1:1 WASM. |
 
 ---
@@ -126,8 +128,8 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
    - Gaya `biblatex` CSE 9th yang lebih mendekati IPB di `latexExporter.ts` (saat ini masih `style=authoryear` standar + `\nocite{*}`).
 
 ### Prioritas Rendah / Hygiene (P2)
-8. **Tombol UI Ekspor Per Bab Mandiri & Injeksi Tabel:**
-   - Fungsi `generateSingleChapterDocx` di `src/engine/pptaGenerator.ts` dan `injectPptaTableIntoExistingDocx` di `src/engine/abstractAndTableGen.ts` sudah siap di engine; tinggal menambahkan tombol UI.
+8. ~~**Tombol UI Ekspor Per Bab Mandiri & Injeksi Tabel:**~~ *(Selesai)*
+   - Fungsi `generateSingleChapterDocx` di `src/engine/pptaGenerator.ts` dan `injectPptaTableIntoExistingDocx` di `src/engine/abstractAndTableGen.ts` sudah terhubung ke UI di `TemplateBuilderView.tsx` dan `AbstractTableStudioView.tsx`.
 9. **Modularisasi `TemplateBuilderView.tsx` (~104 KB):**
    - Memecah `src/components/TemplateBuilderView.tsx` per tahap wizard agar lebih mudah dirawat bersama tanpa *merge conflict*.
 10. **Optimasi Media Repo & API Terjemahan:**
@@ -140,7 +142,7 @@ Pengujian langsung menggunakan naskah proposal mahasiswa nyata (`Proposal Peneli
 
 ### Menjalankan Secara Lokal
 ```bash
-cd ipb-auto-ppta
+cd ppta-pilot
 npm install
 npm run dev       # Jalankan dev server Vite (pakai --port 5180 jika 5173 terpakai)
 npm run build     # Wajib lulus TypeScript check (tsc -b) + Vite production build

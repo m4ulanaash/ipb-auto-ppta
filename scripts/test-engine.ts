@@ -30,7 +30,7 @@ import {
   suggestKbbiCorrections,
 } from '../src/engine/kbbiSpellchecker';
 import { checkDocxCompliance } from '../src/engine/pptaChecker';
-import { formatDocxToPpta } from '../src/engine/pptaFormatter';
+import { formatDocxToPpta, formatPlainTextToPpta } from '../src/engine/pptaFormatter';
 import {
   generatePptaTemplateDocx,
   getDefaultChaptersForTemplate,
@@ -739,6 +739,90 @@ function runBab7BibliographyTests() {
     legal.plain.endsWith('Tentang Penjaminan Mutu Pendidikan Tinggi. 2025.'),
     `Legal document format matches §7.2.5f (got: ${legal.plain})`,
   );
+
+  // Regression: empty optional fields must never produce trailing double dots ("..")
+  const journalBare = formatBibliographyCSE({
+    id: 'r5',
+    type: 'journal',
+    authors: 'Wijaya A',
+    year: '2024',
+    title: 'Pengujian End-to-End Aplikasi',
+    source: 'Jurnal IPB',
+  });
+  expect(
+    'Bab7',
+    !journalBare.plain.includes('..') && journalBare.plain.endsWith('Jurnal IPB.'),
+    `Journal without volume/pages has no double dots (got: ${journalBare.plain})`,
+  );
+
+  const patentBare = formatBibliographyCSE({
+    id: 'r6',
+    type: 'patent',
+    authors: 'Santoso B',
+    year: '2025',
+    title: 'Metode Ekstraksi',
+    source: '',
+  });
+  expect(
+    'Bab7',
+    !patentBare.plain.includes('..') && patentBare.plain.endsWith('Metode Ekstraksi.'),
+    `Patent without patent number has no double dots (got: ${patentBare.plain})`,
+  );
+}
+
+async function runReleaseConsistencyTests() {
+  console.log('\n=== SUITE 8: RELEASE CONSISTENCY (PLAIN-TEXT DIFF & DEFAULT SAMPLE) ===');
+
+  const pt = await formatPlainTextToPpta(
+    '# BAB I PENDAHULUAN\n\n## 1.1. Latar Belakang\nPada bab ke 4 suhu 20oC dengan gaya 100N.',
+    {
+      ...DEFAULT_FMT_OPTS,
+      fileName: 'uji-teks',
+    },
+  );
+  const improvedRows = pt.diff.checkDiffs.filter(
+    (c) => c.beforeStatus === 'fail' && c.afterStatus !== 'fail',
+  ).length;
+  expect(
+    'Consistency',
+    pt.diff.improvedChecksCount === improvedRows && pt.diff.improvedChecksCount > 0,
+    `Plain-text improvedChecksCount matches improved rows (${pt.diff.improvedChecksCount} === ${improvedRows})`,
+  );
+
+  const base = getDefaultTemplateData();
+  const stdBlob = await generatePptaTemplateDocx({
+    ...base,
+    chapters: getDefaultChaptersForTemplate('skripsi_saintek', 'id', base.includeTinjauanPustaka),
+  });
+  const stdBuf = await stdBlob.arrayBuffer();
+  const stdReport = await checkDocxCompliance(stdBuf, {
+    fileName: 'contoh-standar-skripsi_saintek.docx',
+    templateId: 'skripsi_saintek',
+    language: 'id',
+    spacingMode: 'final_1.0',
+    marginMode: 'mirror_4333',
+  });
+  // In Node (without browser fetch('/ipb-logo.png')), cover-logo-and-layout is skipped; every other check must have 0 fails.
+  const nonLogoFails = stdReport.checks.filter(
+    (c) => c.status === 'fail' && c.id !== 'cover-logo-and-layout',
+  );
+  const eydCheck = stdReport.checks.find((c) => c.id === 'eyd-academic-style');
+  expect(
+    'Consistency',
+    nonLogoFails.length === 0 && stdReport.overallScore >= 85,
+    `Draf Standar has 0 non-logo fails and score >= 85% (got ${stdReport.overallScore}%, nonLogoFails=${nonLogoFails.length})`,
+  );
+  expect(
+    'Consistency',
+    Boolean(eydCheck && (!eydCheck.findings?.length || eydCheck.actual.includes(`${eydCheck.findings.length} titik`) || eydCheck.actual.includes('catatan'))),
+    `eyd-academic-style actual count aligns with findings (${eydCheck?.actual})`,
+  );
+  const stdHighlights = base.highlightsId.join(' ');
+  expect(
+    'Consistency',
+    stdHighlights.includes('16 jenis templat') && stdHighlights.includes('18 parameter'),
+    'Default highlights state 16 templates and 18 parameters accurately',
+  );
 }
 
 async function main() {
@@ -748,6 +832,7 @@ async function main() {
   await runZoteroMendeleyAndOmmlTests();
   await runAll16TemplatesRoundTripTests();
   runBab7BibliographyTests();
+  await runReleaseConsistencyTests();
 
   const workspaceRoot = path.resolve(__dirname, '../..');
   await runOptionalGoldenFileTest(

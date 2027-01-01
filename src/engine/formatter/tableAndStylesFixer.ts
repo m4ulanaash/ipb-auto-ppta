@@ -180,13 +180,17 @@ export function buildLayoutAndCheckDiffs(
     }
   } else {
     for (const afterCheck of afterReport.checks) {
-      if (afterCheck.status !== 'pass') remainingManualCount++;
+      const aStatus: CheckStatus = afterCheck.status;
+      if (STATUS_RANK[aStatus] > STATUS_RANK.fail) {
+        improvedChecksCount++;
+      }
+      if (aStatus !== 'pass') remainingManualCount++;
       checkDiffs.push({
         id: afterCheck.id,
         category: afterCheck.category,
         title: afterCheck.title,
         beforeStatus: 'fail',
-        afterStatus: afterCheck.status,
+        afterStatus: aStatus,
         beforeActual: 'Teks mentah',
         afterActual: afterCheck.actual,
         autoFixable: afterCheck.autoFixable,

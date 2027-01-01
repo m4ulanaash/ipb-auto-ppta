@@ -1223,7 +1223,7 @@ export function formatBibliographyCSE(
     const holderPart = rawSource ? `; ${rawSource}` : '';
     const authorPart = cleanAuthors ? `${cleanAuthors}, ${inventorLabel}${holderPart}. ` : '';
     const pubDate = ref.accessedDate ? `${year} ${ref.accessedDate.trim()}` : year;
-    const patentNo = ref.doiOrUrl ? ` ${ref.doiOrUrl.trim().replace(/\.$/, '')}.` : '.';
+    const patentNo = ref.doiOrUrl ? ` ${ref.doiOrUrl.trim().replace(/\.$/, '')}.` : '';
     segments.push({ text: `${authorPart}${pubDate}. ${title}.${patentNo}` });
     return {
       plain: segments.map((s) => s.text).join(''),
@@ -1279,13 +1279,13 @@ export function formatBibliographyCSE(
   if (ref.type === 'journal') {
     if (hasAuthor) segments.push({ text: `${title}. ` });
     segments.push({ text: source, italic: true });
-    let loc = '.';
+    let loc = '';
     if (ref.volume) {
       loc += ` ${ref.volume}`;
       if (ref.issue) loc += `(${ref.issue})`;
     }
     if (pagesEnDash) loc += `:${pagesEnDash}`;
-    loc += '.';
+    loc = loc ? `.${loc}.` : '.';
     if (ref.doiOrUrl) {
       loc += ` doi:${ref.doiOrUrl.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '')}.`;
     }

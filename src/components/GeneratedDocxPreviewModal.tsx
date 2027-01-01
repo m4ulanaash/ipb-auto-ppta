@@ -58,7 +58,7 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setPaneWidth(Math.max(320, el.clientWidth - 48));
+    const update = () => setPaneWidth(Math.max(240, el.clientWidth - 24));
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -129,7 +129,7 @@ export const GeneratedDocxPreview: React.FC<GeneratedDocxPreviewProps> = ({
     };
   }, [data]);
 
-  const fitScale = Math.min(1, Math.max(0.4, paneWidth / naturalSize.w));
+  const fitScale = Math.min(1, Math.max(0.28, paneWidth / naturalSize.w));
   const effectiveScale = zoomMode === 'fit' ? fitScale : zoomMode;
 
   const stepZoom = (delta: number) => {

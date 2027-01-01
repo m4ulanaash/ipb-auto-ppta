@@ -81,11 +81,12 @@ export const GuideHubView: React.FC<GuideHubViewProps> = ({
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
       {/* Mobile Compact Topic Selector */}
       <div className="lg:hidden">
-        <label className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+        <label htmlFor="guide-mobile-topic" className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
           <BookOpen className="h-3.5 w-3.5 text-[#0B2545]" />
           Pilih Topik Panduan
         </label>
         <select
+          id="guide-mobile-topic"
           value={topic}
           onChange={(e) => setTopic(e.target.value as HubTopicId)}
           className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:border-[#0B2545] focus:outline-none"
@@ -120,6 +121,7 @@ export const GuideHubView: React.FC<GuideHubViewProps> = ({
                     <li key={item.id}>
                       <button
                         type="button"
+                        aria-current={active ? 'page' : undefined}
                         onClick={() => setTopic(item.id)}
                         className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] transition ${
                           active

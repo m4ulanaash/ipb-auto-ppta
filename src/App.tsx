@@ -60,36 +60,97 @@ interface NavItem {
   icon: React.ReactNode;
 }
 
+const TAB_TO_HASH: Record<ActiveTab, string> = {
+  workbench: '#/periksa',
+  template: '#/buat-baru',
+  studio: '#/alat-bantu',
+  guide: '#/panduan',
+};
+
+function parseRouteFromHash(hash: string): { showWelcome: boolean; activeTab: ActiveTab } {
+  const clean = hash.trim().toLowerCase();
+  if (clean === '#/periksa' || clean === '#/workbench') {
+    return { showWelcome: false, activeTab: 'workbench' };
+  }
+  if (clean === '#/buat-baru' || clean === '#/template') {
+    return { showWelcome: false, activeTab: 'template' };
+  }
+  if (clean === '#/alat-bantu' || clean === '#/studio') {
+    return { showWelcome: false, activeTab: 'studio' };
+  }
+  if (clean === '#/panduan' || clean === '#/guide') {
+    return { showWelcome: false, activeTab: 'guide' };
+  }
+  return { showWelcome: true, activeTab: 'workbench' };
+}
+
 export const App: React.FC = () => {
-  const [showWelcome, setShowWelcome] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('workbench');
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? parseRouteFromHash(window.location.hash)
+      : { showWelcome: true, activeTab: 'workbench' as ActiveTab };
+  const [showWelcome, setShowWelcome] = useState<boolean>(initialRoute.showWelcome);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.activeTab);
   const [guideDefaultSubView, setGuideDefaultSubView] = useState<'guide' | 'tutorial'>('guide');
   const [guideDefaultTopic, setGuideDefaultTopic] = useState<GuideTopicId>('format');
   const [defaultTool, setDefaultTool] = useState<ToolHubId>('abstract');
   const [sharedDocx, setSharedDocx] = useState<SharedDocxFile | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [workbenchMounted, setWorkbenchMounted] = useState<boolean>(
+    !initialRoute.showWelcome && initialRoute.activeTab === 'workbench',
+  );
+  const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
 
-  // Sync browser Back/Forward (M4/M5) and strip any leftover #_bookmark... hash from docx-preview
   useEffect(() => {
-    const cleanUrl = `${window.location.pathname}${window.location.search}`;
-    if (window.location.hash && /^#_?(bookmark|toc|ole_link|hlk)/i.test(window.location.hash)) {
-      window.history.replaceState({ showWelcome: true, activeTab: 'workbench' }, '', cleanUrl);
-    } else if (!window.history.state || typeof window.history.state.showWelcome !== 'boolean') {
-      window.history.replaceState({ showWelcome: true, activeTab: 'workbench' }, '', cleanUrl);
+    if (!privacyOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPrivacyOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [privacyOpen]);
+
+  useEffect(() => {
+    if (!showWelcome && activeTab === 'workbench' && !workbenchMounted) {
+      setWorkbenchMounted(true);
+    }
+  }, [showWelcome, activeTab, workbenchMounted]);
+
+  // Sync URL hash routing + browser Back/Forward and strip any leftover #_bookmark... hash from docx-preview
+  useEffect(() => {
+    const baseUrl = `${window.location.pathname}${window.location.search}`;
+    const isDocxBookmarkHash = /^#_?(bookmark|toc|ole_link|hlk)/i.test(window.location.hash);
+    const parsed = isDocxBookmarkHash
+      ? { showWelcome: true, activeTab: 'workbench' as ActiveTab }
+      : parseRouteFromHash(window.location.hash);
+    const targetUrl = parsed.showWelcome ? baseUrl : `${baseUrl}${TAB_TO_HASH[parsed.activeTab]}`;
+
+    if (isDocxBookmarkHash || !window.history.state || typeof window.history.state.showWelcome !== 'boolean') {
+      window.history.replaceState(parsed, '', targetUrl);
     }
 
-    const onPopState = (evt: PopStateEvent) => {
-      const st = evt.state as { showWelcome?: boolean; activeTab?: ActiveTab } | null;
+    const syncFromBrowser = (evt?: PopStateEvent) => {
+      if (window.location.hash && /^#_?(bookmark|toc|ole_link|hlk)/i.test(window.location.hash)) {
+        return;
+      }
+      const st = evt?.state as { showWelcome?: boolean; activeTab?: ActiveTab } | null | undefined;
       if (st && typeof st.showWelcome === 'boolean') {
         setShowWelcome(st.showWelcome);
         if (st.activeTab) setActiveTab(st.activeTab);
       } else {
-        setShowWelcome(true);
+        const next = parseRouteFromHash(window.location.hash);
+        setShowWelcome(next.showWelcome);
+        setActiveTab(next.activeTab);
       }
     };
 
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const onHashChange = () => syncFromBrowser();
+    window.addEventListener('popstate', syncFromBrowser);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('popstate', syncFromBrowser);
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   const navigateApp = (nextShowWelcome: boolean, nextTab?: ActiveTab) => {
@@ -98,11 +159,12 @@ export const App: React.FC = () => {
     setShowWelcome(nextShowWelcome);
     if (nextTab) setActiveTab(nextTab);
     if (!isSame) {
-      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      const baseUrl = `${window.location.pathname}${window.location.search}`;
+      const nextUrl = nextShowWelcome ? baseUrl : `${baseUrl}${TAB_TO_HASH[resolvedTab]}`;
       window.history.pushState(
         { showWelcome: nextShowWelcome, activeTab: resolvedTab },
         '',
-        cleanUrl,
+        nextUrl,
       );
     }
   };
@@ -288,11 +350,11 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f7faff] text-[#1b1e23] lg:flex">
-      {/* Persistent Hidden Audio Element */}
+      {/* Persistent Hidden Audio Element (preload="none" prevents premature net::ERR_ABORTED while keeping src ready on first click) */}
       <audio
         ref={audioRef}
         src={activeChapter.audioSrc}
-        preload="metadata"
+        preload="none"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onPlay={() => setIsPlaying(true)}
@@ -353,6 +415,7 @@ export const App: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => navigateApp(false, item.id)}
                 className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[13.5px] transition ${
                   isActive
@@ -445,22 +508,26 @@ export const App: React.FC = () => {
               </span>
             </button>
           </div>
-          <nav className="no-scrollbar flex gap-1 overflow-x-auto border-t border-[#1b1e23]/[0.06] px-3 py-1.5">
+          <nav
+            aria-label="Navigasi utama mobile"
+            className="grid grid-cols-4 gap-1 border-t border-[#1b1e23]/[0.06] px-2 py-1.5"
+          >
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => navigateApp(false, item.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] leading-tight font-medium transition ${
                     isActive
                       ? 'bg-[#0b2545]/[0.09] font-semibold text-[#0b2545]'
                       : 'text-[#4c5056] hover:bg-[#ebf0f7]/70 hover:text-[#1b1e23]'
                   }`}
                 >
                   {item.icon}
-                  <span>{item.shortLabel}</span>
+                  <span className="truncate">{item.shortLabel}</span>
                 </button>
               );
             })}
@@ -502,73 +569,168 @@ export const App: React.FC = () => {
         {/* Workspace Content */}
         <main
           className={`mx-auto w-full flex-1 px-4 py-4 sm:px-6 lg:px-5 lg:py-4 ${
-            sidebarOpen ? 'max-w-[1400px]' : 'max-w-[1640px]'
-          }`}
+            hasStartedAudio && activeTab !== 'guide' ? 'pb-24 sm:pb-4' : ''
+          } ${sidebarOpen ? 'max-w-[1400px]' : 'max-w-[1640px]'}`}
         >
-          <div key={activeTab} className="animate-view-in">
-            <ErrorBoundary sectionName={currentNav.title}>
-              <Suspense
-                fallback={
-                  <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
-                    <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
-                    <span className="text-[13px] font-medium">Memuat modul...</span>
-                  </div>
-                }
-              >
-                {activeTab === 'workbench' && (
+          {/* Keep DocumentWorkbenchView mounted once opened so DiffReviewPanel & original snapshot survive tab switches */}
+          {workbenchMounted && (
+            <div className={activeTab === 'workbench' ? 'animate-view-in' : 'hidden'}>
+              <ErrorBoundary sectionName="Periksa & Rapikan Naskah">
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
+                      <span className="text-[13px] font-medium">Memuat modul...</span>
+                    </div>
+                  }
+                >
                   <DocumentWorkbenchView
                     sharedDocx={sharedDocx}
                     onSharedDocxChange={setSharedDocx}
                   />
-                )}
-                {activeTab === 'template' && <TemplateBuilderView />}
-                {activeTab === 'studio' && (
-                  <ToolsHubView
-                    defaultTool={defaultTool}
-                    onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
-                    onOpenGuideTopic={(t) => {
-                      setGuideDefaultSubView('guide');
-                      setGuideDefaultTopic(t);
-                      navigateApp(false, 'guide');
-                    }}
-                  />
-                )}
-                {activeTab === 'guide' && (
-                  <GuideHubView
-                    audio={audioController}
-                    onJumpToFeature={handleJumpToFeature}
-                    defaultSubView={guideDefaultSubView}
-                    defaultTopic={guideDefaultTopic}
-                    onOpenTool={(tool) => {
-                      setDefaultTool(tool);
-                      navigateApp(false, 'studio');
-                    }}
-                  />
-                )}
-              </Suspense>
-            </ErrorBoundary>
-          </div>
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
+
+          {activeTab !== 'workbench' && (
+            <div key={activeTab} className="animate-view-in">
+              <ErrorBoundary sectionName={currentNav.title}>
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-[420px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#1b1e23]/[0.08] bg-white text-[#4c5056]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#0b2545]" />
+                      <span className="text-[13px] font-medium">Memuat modul...</span>
+                    </div>
+                  }
+                >
+                  {activeTab === 'template' && <TemplateBuilderView />}
+                  {activeTab === 'studio' && (
+                    <ToolsHubView
+                      defaultTool={defaultTool}
+                      onApplyAbstractToTemplate={handleApplyAbstractToTemplate}
+                      onOpenGuideTopic={(t) => {
+                        setGuideDefaultSubView('guide');
+                        setGuideDefaultTopic(t);
+                        navigateApp(false, 'guide');
+                      }}
+                    />
+                  )}
+                  {activeTab === 'guide' && (
+                    <GuideHubView
+                      audio={audioController}
+                      onJumpToFeature={handleJumpToFeature}
+                      defaultSubView={guideDefaultSubView}
+                      defaultTopic={guideDefaultTopic}
+                      onOpenTool={(tool) => {
+                        setDefaultTool(tool);
+                        navigateApp(false, 'studio');
+                      }}
+                    />
+                  )}
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
         </main>
 
         {/* Minimal Footer */}
         <footer className="border-t border-slate-200/60 bg-white/60 px-6 py-3">
-          <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-1 text-[11.5px] text-slate-400 sm:flex-row">
-            <span>PPTA Pilot · PPTA IPB 2026</span>
-            <a
-              href="https://ipb.link/pengesahan-tugasakhir"
-              target="_blank"
-              rel="noreferrer"
-              className="transition hover:text-slate-600 hover:underline"
-            >
-              Watermark Resmi IPB
-            </a>
+          <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-1.5 text-center text-[11.5px] text-slate-500 sm:flex-row sm:text-left">
+            <span>
+              PPTA Pilot · Alat bantu independen (bukan produk resmi IPB University) · .docx diproses lokal di perangkat
+            </span>
+            <div className="flex shrink-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(true)}
+                className="transition hover:text-slate-700 hover:underline"
+              >
+                Privasi &amp; Ketentuan
+              </button>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <a
+                href="https://ipb.link/pengesahan-tugasakhir"
+                target="_blank"
+                rel="noreferrer"
+                className="transition hover:text-slate-700 hover:underline"
+              >
+                Watermark Resmi IPB
+              </a>
+            </div>
           </div>
         </footer>
       </div>
 
+      {/* Privacy & Unofficial Disclaimer Modal */}
+      {privacyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+          onClick={() => setPrivacyOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="privacy-modal-title"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="privacy-modal-title" className="text-[16px] font-bold text-slate-900">
+                Privasi &amp; Ketentuan Penggunaan
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Tutup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <ul className="mt-4 space-y-2.5 text-[13px] leading-relaxed text-slate-600">
+              <li>
+                <strong className="text-slate-800">Pemrosesan Lokal:</strong> Seluruh berkas Word
+                (<code>.docx</code>), teks mentah, gambar DPI, dan pemeriksaan kamus KBBI VI
+                diproses lokal di peramban Anda dan tidak pernah diunggah ke server kami.
+              </li>
+              <li>
+                <strong className="text-slate-800">Penyimpanan Draf:</strong> Draf menu{' '}
+                <em>Buat Baru</em> disimpan lokal di <code>localStorage</code> peramban. Kosongkan
+                draf jika menggunakan komputer bersama/kampus.
+              </li>
+              <li>
+                <strong className="text-slate-800">Layanan Eksternal Opsional:</strong> Permintaan
+                keluar hanya terjadi bila Anda secara sadar memakai pencarian DOI/judul{' '}
+                (Crossref API), terjemahan otomatis ID/EN (Google Translate / MyMemory), atau
+                pratinjau <em>PDF 1:1</em> (unduhan runtime WASM dari CDN ZetaOffice ±51 MB yang
+                disimpan di cache lokal).
+              </li>
+              <li>
+                <strong className="text-slate-800">Status Independen:</strong> PPTA Pilot adalah
+                alat bantu independen berlisensi MIT dan <strong>bukan produk resmi IPB University</strong>.
+                Tetap lakukan pemeriksaan akhir bersama dosen pembimbing dan pedoman terbaru program
+                studi masing-masing.
+              </li>
+            </ul>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(false)}
+                className="rounded-xl bg-[#0B2545] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#133866]"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mini Floating Audio Player when listening on another tab */}
       {hasStartedAudio && activeTab !== 'guide' && (
-        <div className="fixed bottom-4 right-4 z-40 w-[310px] overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md">
+        <div className="fixed right-3 bottom-3 left-3 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md sm:right-4 sm:bottom-4 sm:left-auto sm:w-[310px]">
           <div className="h-1 w-full bg-slate-100">
             <div
               className="h-full bg-[#0F766E] transition-all duration-150"

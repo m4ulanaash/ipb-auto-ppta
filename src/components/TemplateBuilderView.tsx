@@ -207,6 +207,10 @@ export const TemplateBuilderView: React.FC = () => {
     try {
       const blob = await generatePptaTemplateDocx(data);
       saveAs(blob, buildSmartFileName(data, 'docx'));
+    } catch (err) {
+      flashStatus(
+        err instanceof Error ? `Gagal membuat file .docx: ${err.message}` : 'Gagal membuat file .docx.',
+      );
     } finally {
       setDownloadingDocx(false);
     }
@@ -223,6 +227,10 @@ export const TemplateBuilderView: React.FC = () => {
         .slice(0, 36);
       saveAs(blob, `Bab_${roman}_${safeTitle || 'Mandiri'}_PPTA_IPB_2026.docx`);
       flashStatus(`Bab ${roman} berhasil diunduh sebagai .docx mandiri.`);
+    } catch (err) {
+      flashStatus(
+        err instanceof Error ? `Gagal mengekspor Bab ${roman}: ${err.message}` : `Gagal mengekspor Bab ${roman}.`,
+      );
     } finally {
       setExportingChapterId(null);
     }
@@ -233,6 +241,10 @@ export const TemplateBuilderView: React.FC = () => {
     try {
       const blob = await generateOverleafLatexZip(data);
       saveAs(blob, buildSmartFileName(data, 'zip'));
+    } catch (err) {
+      flashStatus(
+        err instanceof Error ? `Gagal membuat paket LaTeX: ${err.message}` : 'Gagal membuat paket LaTeX.',
+      );
     } finally {
       setDownloadingLatex(false);
     }
@@ -252,16 +264,32 @@ export const TemplateBuilderView: React.FC = () => {
 
   const handleImportDraft = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      flashStatus('Ukuran berkas draf .json melebihi batas aman 5 MB.');
+      if (jsonFileInputRef.current) jsonFileInputRef.current.value = '';
+      return;
+    }
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
       const restored = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
-      if (!restored || typeof restored !== 'object') {
+      if (!restored || typeof restored !== 'object' || Array.isArray(restored)) {
         flashStatus('File draf tidak dikenali.');
         return;
       }
-      setData({ ...getBlankTemplateData(), ...restored });
-      setShowSup3(Boolean(restored.supervisor3Name?.trim()));
+      const blank = getBlankTemplateData();
+      const safeRestored = {
+        ...blank,
+        ...restored,
+        chapters: Array.isArray(restored.chapters) ? restored.chapters : blank.chapters,
+        references: Array.isArray(restored.references) ? restored.references : blank.references,
+        tables: Array.isArray(restored.tables) ? restored.tables : blank.tables,
+        highlightsId: Array.isArray(restored.highlightsId) ? restored.highlightsId : blank.highlightsId,
+        highlightsEn: Array.isArray(restored.highlightsEn) ? restored.highlightsEn : blank.highlightsEn,
+        groupMembers: Array.isArray(restored.groupMembers) ? restored.groupMembers : blank.groupMembers,
+      };
+      setData(safeRestored);
+      setShowSup3(Boolean(safeRestored.supervisor3Name?.trim()));
       flashStatus(`Draf "${file.name}" berhasil dimuat.`);
     } catch {
       flashStatus('Gagal membaca file draf.');
@@ -272,6 +300,11 @@ export const TemplateBuilderView: React.FC = () => {
 
   const handleImportBib = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      flashStatus('Ukuran berkas .bib melebihi batas aman 5 MB.');
+      if (bibFileInputRef.current) bibFileInputRef.current.value = '';
+      return;
+    }
     const text = await file.text();
     const parsed = parseBibtexToReferences(text);
     if (parsed.length === 0) {
@@ -304,8 +337,14 @@ export const TemplateBuilderView: React.FC = () => {
     }
   };
 
+  const [refError, setRefError] = useState<string | null>(null);
+
   const handleAddManualRef = () => {
-    if (!newRef.authors.trim() || !newRef.title.trim()) return;
+    if (!newRef.authors.trim() || !newRef.title.trim()) {
+      setRefError('Isi minimal nama penulis dan judul karya sebelum menambahkan ke daftar.');
+      return;
+    }
+    setRefError(null);
     setData((prev) => ({
       ...prev,
       references: [...prev.references, { ...newRef, id: `ref-${Date.now()}` }],
@@ -366,6 +405,13 @@ export const TemplateBuilderView: React.FC = () => {
               highlightsId: res.highlights,
             },
       );
+      flashStatus('Terjemahan otomatis berhasil diterapkan.');
+    } catch (err) {
+      flashStatus(
+        err instanceof Error
+          ? `Gagal menerjemahkan otomatis: ${err.message}`
+          : 'Gagal menerjemahkan otomatis. Periksa koneksi internet Anda.',
+      );
     } finally {
       setTranslating(false);
     }
@@ -415,6 +461,15 @@ export const TemplateBuilderView: React.FC = () => {
   const prevSection = sectionIndex > 0 ? sections[sectionIndex - 1] : null;
   const nextSection = sectionIndex < sections.length - 1 ? sections[sectionIndex + 1] : null;
   const [clearModalOpen, setClearModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!clearModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setClearModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clearModalOpen]);
 
   const handleClearCurrentSection = () => {
     const blank = getBlankTemplateData(data.templateId, data.language);
@@ -535,7 +590,7 @@ export const TemplateBuilderView: React.FC = () => {
             const passed = screen > num;
             return (
               <li key={num} className="inline-flex items-center gap-2 sm:gap-3">
-                {i > 0 && <span className="h-px w-4 bg-[#1b1e23]/15 sm:w-6" />}
+                {i > 0 && <span aria-hidden="true" className="hidden h-px w-6 bg-[#1b1e23]/15 sm:block" />}
                 <button
                   type="button"
                   onClick={() => setScreen(num)}
@@ -544,7 +599,7 @@ export const TemplateBuilderView: React.FC = () => {
                       ? 'bg-[#0b2545] font-medium text-white'
                       : passed
                         ? 'font-medium text-[#1b1e23] hover:bg-[#ebf0f7]'
-                        : 'font-medium text-[#4c5056] hover:bg-[#ebf0f7] hover:text-[#1b1e23]'
+                        : 'font-medium text-slate-600 hover:bg-[#ebf0f7] hover:text-[#1b1e23]'
                   }`}
                 >
                   <span
@@ -835,7 +890,7 @@ export const TemplateBuilderView: React.FC = () => {
 
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-title-id" className="text-[12.5px] font-semibold text-slate-700">
                       Judul Bahasa Indonesia
                     </label>
                     <span
@@ -847,6 +902,7 @@ export const TemplateBuilderView: React.FC = () => {
                     </span>
                   </div>
                   <textarea
+                    id="tb-title-id"
                     rows={2}
                     value={data.titleId}
                     onChange={(e) => setData({ ...data, titleId: e.target.value })}
@@ -856,10 +912,11 @@ export const TemplateBuilderView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                  <label htmlFor="tb-title-en" className="block text-[12.5px] font-semibold text-slate-700">
                     Judul Bahasa Inggris
                   </label>
                   <textarea
+                    id="tb-title-en"
                     rows={2}
                     value={data.titleEn}
                     onChange={(e) => setData({ ...data, titleEn: e.target.value })}
@@ -871,9 +928,9 @@ export const TemplateBuilderView: React.FC = () => {
                 {tpl.isGroup ? (
                   <div className="space-y-2.5 border-t border-slate-100 pt-4">
                     <div className="flex items-center justify-between">
-                      <label className="text-[12.5px] font-semibold text-slate-700">
+                      <span className="text-[12.5px] font-semibold text-slate-700">
                         Anggota Kelompok
-                      </label>
+                      </span>
                       <button
                         type="button"
                         onClick={() =>
@@ -894,6 +951,7 @@ export const TemplateBuilderView: React.FC = () => {
                       <div key={gm.id} className="grid grid-cols-12 gap-2.5">
                         <input
                           type="text"
+                          aria-label={`Nama anggota ${idx + 1}`}
                           value={gm.name}
                           placeholder={`Nama anggota ${idx + 1}`}
                           onChange={(e) => {
@@ -909,6 +967,7 @@ export const TemplateBuilderView: React.FC = () => {
                         />
                         <input
                           type="text"
+                          aria-label={`NIM anggota ${idx + 1}`}
                           value={gm.nim}
                           placeholder="NIM"
                           onChange={(e) => {
@@ -937,10 +996,11 @@ export const TemplateBuilderView: React.FC = () => {
                 ) : (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div className="sm:col-span-2">
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-author-name" className="block text-[12.5px] font-semibold text-slate-700">
                         Nama Lengkap
                       </label>
                       <input
+                        id="tb-author-name"
                         type="text"
                         value={data.authorName}
                         onChange={(e) => setData({ ...data, authorName: e.target.value })}
@@ -949,10 +1009,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-1" className="block text-[12.5px] font-semibold text-slate-700">
                         NIM
                       </label>
-                      <input
+                      <input id="tb-field-1"
                         type="text"
                         value={data.nim}
                         onChange={(e) => setData({ ...data, nim: e.target.value })}
@@ -965,10 +1025,10 @@ export const TemplateBuilderView: React.FC = () => {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-2" className="block text-[12.5px] font-semibold text-slate-700">
                       Fakultas / Sekolah
                     </label>
-                    <select
+                    <select id="tb-field-2"
                       value={data.facultyCode}
                       onChange={(e) => {
                         const f = IPB_FACULTIES.find((x) => x.code === e.target.value);
@@ -988,10 +1048,11 @@ export const TemplateBuilderView: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-department" className="block text-[12.5px] font-semibold text-slate-700">
                       Departemen <span className="font-normal text-slate-400">(opsional)</span>
                     </label>
                     <input
+                      id="tb-department"
                       type="text"
                       value={data.department}
                       onChange={(e) => setData({ ...data, department: e.target.value })}
@@ -1003,10 +1064,10 @@ export const TemplateBuilderView: React.FC = () => {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-3" className="block text-[12.5px] font-semibold text-slate-700">
                       Program Studi
                     </label>
-                    <input
+                    <input id="tb-field-3"
                       type="text"
                       value={data.studyProgram}
                       onChange={(e) => setData({ ...data, studyProgram: e.target.value })}
@@ -1015,10 +1076,10 @@ export const TemplateBuilderView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-4" className="block text-[12.5px] font-semibold text-slate-700">
                       Gelar
                     </label>
-                    <input
+                    <input id="tb-field-4"
                       type="text"
                       value={data.degreeName}
                       onChange={(e) => setData({ ...data, degreeName: e.target.value })}
@@ -1027,10 +1088,10 @@ export const TemplateBuilderView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-5" className="block text-[12.5px] font-semibold text-slate-700">
                       Tahun
                     </label>
-                    <input
+                    <input id="tb-field-5"
                       type="text"
                       value={data.year}
                       onChange={(e) => setData({ ...data, year: e.target.value })}
@@ -1051,10 +1112,10 @@ export const TemplateBuilderView: React.FC = () => {
                   {showAdvanced && (
                     <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
                       <div>
-                        <label className="block text-[12px] font-semibold text-slate-700">
+                        <label htmlFor="tb-field-6" className="block text-[12px] font-semibold text-slate-700">
                           Mode Sampul
                         </label>
-                        <select
+                        <select id="tb-field-6"
                           value={data.presentationMode}
                           onChange={(e) =>
                             setData({
@@ -1080,10 +1141,10 @@ export const TemplateBuilderView: React.FC = () => {
                         )}
                       </div>
                       <div>
-                        <label className="block text-[12px] font-semibold text-slate-700">
+                        <label htmlFor="tb-field-7" className="block text-[12px] font-semibold text-slate-700">
                           Spasi Baris
                         </label>
-                        <select
+                        <select id="tb-field-7"
                           value={data.spacingMode}
                           onChange={(e) =>
                             setData({ ...data, spacingMode: e.target.value as SpacingMode })
@@ -1098,10 +1159,11 @@ export const TemplateBuilderView: React.FC = () => {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[12px] font-semibold text-slate-700">
+                        <label htmlFor="tb-margin-mode" className="block text-[12px] font-semibold text-slate-700">
                           Margin Halaman
                         </label>
                         <select
+                          id="tb-margin-mode"
                           value={data.marginMode}
                           onChange={(e) =>
                             setData({ ...data, marginMode: e.target.value as MarginMode })
@@ -1142,10 +1204,11 @@ export const TemplateBuilderView: React.FC = () => {
                   {data.usedAi && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="block text-[12px] font-semibold text-slate-700">
+                        <label htmlFor="tb-ai-tools" className="block text-[12px] font-semibold text-slate-700">
                           Nama Alat / Layanan AI
                         </label>
                         <input
+                          id="tb-ai-tools"
                           type="text"
                           value={data.aiToolsUsed}
                           onChange={(e) => setData({ ...data, aiToolsUsed: e.target.value })}
@@ -1154,10 +1217,10 @@ export const TemplateBuilderView: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[12px] font-semibold text-slate-700">
+                        <label htmlFor="tb-field-8" className="block text-[12px] font-semibold text-slate-700">
                           Tujuan Penggunaan
                         </label>
-                        <input
+                        <input id="tb-field-8"
                           type="text"
                           value={data.aiUsageReason}
                           onChange={(e) => setData({ ...data, aiUsageReason: e.target.value })}
@@ -1172,10 +1235,10 @@ export const TemplateBuilderView: React.FC = () => {
                 {/* Examiners */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-9" className="block text-[12.5px] font-semibold text-slate-700">
                       Tim Penguji 1
                     </label>
-                    <input
+                    <input id="tb-field-9"
                       type="text"
                       value={data.examiner1Name}
                       onChange={(e) => setData({ ...data, examiner1Name: e.target.value })}
@@ -1184,10 +1247,10 @@ export const TemplateBuilderView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-field-10" className="block text-[12.5px] font-semibold text-slate-700">
                       Tim Penguji 2
                     </label>
-                    <input
+                    <input id="tb-field-10"
                       type="text"
                       value={data.examiner2Name}
                       onChange={(e) => setData({ ...data, examiner2Name: e.target.value })}
@@ -1201,10 +1264,10 @@ export const TemplateBuilderView: React.FC = () => {
                 <div className="space-y-4 border-t border-slate-100 pt-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-11" className="block text-[12.5px] font-semibold text-slate-700">
                         Pembimbing 1
                       </label>
-                      <input
+                      <input id="tb-field-11"
                         type="text"
                         value={data.supervisor1Name}
                         onChange={(e) => setData({ ...data, supervisor1Name: e.target.value })}
@@ -1213,10 +1276,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-12" className="block text-[12.5px] font-semibold text-slate-700">
                         NIP Pembimbing 1
                       </label>
-                      <input
+                      <input id="tb-field-12"
                         type="text"
                         value={data.supervisor1Nip}
                         onChange={(e) => setData({ ...data, supervisor1Nip: e.target.value })}
@@ -1225,10 +1288,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-13" className="block text-[12.5px] font-semibold text-slate-700">
                         Pembimbing 2 (opsional)
                       </label>
-                      <input
+                      <input id="tb-field-13"
                         type="text"
                         value={data.supervisor2Name}
                         onChange={(e) => setData({ ...data, supervisor2Name: e.target.value })}
@@ -1237,10 +1300,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-14" className="block text-[12.5px] font-semibold text-slate-700">
                         NIP Pembimbing 2
                       </label>
-                      <input
+                      <input id="tb-field-14"
                         type="text"
                         value={data.supervisor2Nip}
                         onChange={(e) => setData({ ...data, supervisor2Nip: e.target.value })}
@@ -1254,7 +1317,7 @@ export const TemplateBuilderView: React.FC = () => {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <div className="flex items-center justify-between">
-                          <label className="text-[12.5px] font-semibold text-slate-700">
+                          <label htmlFor="tb-sup3-name" className="text-[12.5px] font-semibold text-slate-700">
                             Pembimbing 3
                           </label>
                           <button
@@ -1269,6 +1332,7 @@ export const TemplateBuilderView: React.FC = () => {
                           </button>
                         </div>
                         <input
+                          id="tb-sup3-name"
                           type="text"
                           value={data.supervisor3Name || ''}
                           onChange={(e) => setData({ ...data, supervisor3Name: e.target.value })}
@@ -1277,10 +1341,11 @@ export const TemplateBuilderView: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-sup3-nip" className="block text-[12.5px] font-semibold text-slate-700">
                           NIP Pembimbing 3
                         </label>
                         <input
+                          id="tb-sup3-nip"
                           type="text"
                           value={data.supervisor3Nip || ''}
                           onChange={(e) => setData({ ...data, supervisor3Nip: e.target.value })}
@@ -1304,10 +1369,10 @@ export const TemplateBuilderView: React.FC = () => {
                 <div className="space-y-4 border-t border-slate-100 pt-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-15" className="block text-[12.5px] font-semibold text-slate-700">
                         Ketua Program Studi
                       </label>
-                      <input
+                      <input id="tb-field-15"
                         type="text"
                         value={data.headOfProdiName}
                         onChange={(e) => setData({ ...data, headOfProdiName: e.target.value })}
@@ -1316,10 +1381,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-16" className="block text-[12.5px] font-semibold text-slate-700">
                         NIP Kaprodi
                       </label>
-                      <input
+                      <input id="tb-field-16"
                         type="text"
                         value={data.headOfProdiNip}
                         onChange={(e) => setData({ ...data, headOfProdiNip: e.target.value })}
@@ -1342,10 +1407,11 @@ export const TemplateBuilderView: React.FC = () => {
                   {data.showSecondOfficial === true && (
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div className="sm:col-span-2">
-                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-dept-title" className="block text-[12.5px] font-semibold text-slate-700">
                           Jabatan Pejabat Kedua
                         </label>
                         <input
+                          id="tb-dept-title"
                           type="text"
                           value={data.headOfDeptTitle}
                           onChange={(e) => setData({ ...data, headOfDeptTitle: e.target.value })}
@@ -1354,10 +1420,10 @@ export const TemplateBuilderView: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-field-17" className="block text-[12.5px] font-semibold text-slate-700">
                           Nama Pejabat Kedua
                         </label>
-                        <input
+                        <input id="tb-field-17"
                           type="text"
                           value={data.headOfDeptName}
                           onChange={(e) => setData({ ...data, headOfDeptName: e.target.value })}
@@ -1366,10 +1432,10 @@ export const TemplateBuilderView: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-field-18" className="block text-[12.5px] font-semibold text-slate-700">
                           NIP Pejabat Kedua
                         </label>
-                        <input
+                        <input id="tb-field-18"
                           type="text"
                           value={data.headOfDeptNip}
                           onChange={(e) => setData({ ...data, headOfDeptNip: e.target.value })}
@@ -1382,10 +1448,10 @@ export const TemplateBuilderView: React.FC = () => {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-19" className="block text-[12.5px] font-semibold text-slate-700">
                         Tanggal Ujian
                       </label>
-                      <input
+                      <input id="tb-field-19"
                         type="text"
                         value={data.examDate}
                         onChange={(e) => setData({ ...data, examDate: e.target.value })}
@@ -1394,10 +1460,10 @@ export const TemplateBuilderView: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-20" className="block text-[12.5px] font-semibold text-slate-700">
                         Bulan &amp; Tahun Lulus
                       </label>
-                      <input
+                      <input id="tb-field-20"
                         type="text"
                         value={data.graduationMonthYear}
                         onChange={(e) => setData({ ...data, graduationMonthYear: e.target.value })}
@@ -1459,11 +1525,11 @@ export const TemplateBuilderView: React.FC = () => {
                 {data.includeHighlights !== false && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] font-semibold text-slate-700">
+                    <span className="text-[12.5px] font-semibold text-slate-700">
                       {isEn
                         ? 'Highlights (3 sampai 5 poin, maks. 100 karakter)'
                         : 'Sorotan (3 sampai 5 poin, maks. 100 karakter)'}
-                    </label>
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1481,6 +1547,7 @@ export const TemplateBuilderView: React.FC = () => {
                     <div key={i} className="flex items-center gap-2">
                       <input
                         type="text"
+                        aria-label={`Poin sorotan ${i + 1}`}
                         value={pt}
                         placeholder={`Poin sorotan ${i + 1}`}
                         onChange={(e) => {
@@ -1520,7 +1587,7 @@ export const TemplateBuilderView: React.FC = () => {
                 {data.includeGraphicalAbstract !== false && (
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-[12.5px] font-semibold text-slate-700">
+                    <label htmlFor="tb-ga-title" className="text-[12.5px] font-semibold text-slate-700">
                       Judul {tpl.usesGraphicalSummary ? 'Ringkasan Visual' : 'Abstrak Grafis'}
                     </label>
                     <span
@@ -1532,6 +1599,7 @@ export const TemplateBuilderView: React.FC = () => {
                     </span>
                   </div>
                   <input
+                    id="tb-ga-title"
                     type="text"
                     value={gaTitle}
                     onChange={(e) =>
@@ -1551,10 +1619,11 @@ export const TemplateBuilderView: React.FC = () => {
                 {tpl.usesGraphicalSummary ? (
                   <div className="space-y-4 border-t border-slate-100 pt-4">
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-ringkasan-id" className="block text-[12.5px] font-semibold text-slate-700">
                         RINGKASAN (Bahasa Indonesia, maks. 2 halaman)
                       </label>
                       <textarea
+                        id="tb-ringkasan-id"
                         rows={5}
                         value={data.ringkasanId || ''}
                         onChange={(e) => setData({ ...data, ringkasanId: e.target.value })}
@@ -1575,10 +1644,10 @@ export const TemplateBuilderView: React.FC = () => {
                       )}
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-semibold text-slate-700">
+                      <label htmlFor="tb-field-21" className="block text-[12.5px] font-semibold text-slate-700">
                         SUMMARY (English, otomatis miring di dokumen)
                       </label>
-                      <textarea
+                      <textarea id="tb-field-21"
                         rows={5}
                         value={data.ringkasanEn || ''}
                         onChange={(e) => setData({ ...data, ringkasanEn: e.target.value })}
@@ -1598,7 +1667,7 @@ export const TemplateBuilderView: React.FC = () => {
                   <div className="space-y-4 border-t border-slate-100 pt-4">
                     <div>
                       <div className="flex items-center justify-between">
-                        <label className="text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-abstract-id" className="text-[12.5px] font-semibold text-slate-700">
                           ABSTRAK (Bahasa Indonesia)
                         </label>
                         <span
@@ -1610,6 +1679,7 @@ export const TemplateBuilderView: React.FC = () => {
                         </span>
                       </div>
                       <textarea
+                        id="tb-abstract-id"
                         rows={5}
                         value={data.abstractId}
                         onChange={(e) => setData({ ...data, abstractId: e.target.value })}
@@ -1632,7 +1702,7 @@ export const TemplateBuilderView: React.FC = () => {
 
                     <div>
                       <div className="flex items-center justify-between">
-                        <label className="text-[12.5px] font-semibold text-slate-700">
+                        <label htmlFor="tb-abstract-en" className="text-[12.5px] font-semibold text-slate-700">
                           ABSTRACT (English, otomatis miring di dokumen)
                         </label>
                         <span
@@ -1644,6 +1714,7 @@ export const TemplateBuilderView: React.FC = () => {
                         </span>
                       </div>
                       <textarea
+                        id="tb-abstract-en"
                         rows={5}
                         value={data.abstractEn}
                         onChange={(e) => setData({ ...data, abstractEn: e.target.value })}
@@ -1662,10 +1733,11 @@ export const TemplateBuilderView: React.FC = () => {
                 )}
 
                 <div className="border-t border-slate-100 pt-4">
-                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                  <label htmlFor="tb-prakata" className="block text-[12.5px] font-semibold text-slate-700">
                     {isEn ? 'Preface' : 'Prakata'}
                   </label>
                   <textarea
+                    id="tb-prakata"
                     rows={4}
                     value={data.prakata}
                     onChange={(e) => setData({ ...data, prakata: e.target.value })}
@@ -1914,11 +1986,12 @@ export const TemplateBuilderView: React.FC = () => {
 
                 {/* Search DOI / Title */}
                 <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700">
+                  <label htmlFor="tb-cr-query" className="block text-[12.5px] font-semibold text-slate-700">
                     Cari lewat DOI atau judul artikel
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <input
+                      id="tb-cr-query"
                       type="text"
                       value={crQuery}
                       onChange={(e) => setCrQuery(e.target.value)}
@@ -2080,6 +2153,14 @@ export const TemplateBuilderView: React.FC = () => {
                     <p className="text-[12px] text-slate-600">
                       Singkatan penerbit:{' '}
                       <strong>{abbreviatePublisherSupplement9(newRef.source)}</strong>
+                    </p>
+                  )}
+                  {refError && (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-medium text-rose-800"
+                    >
+                      {refError}
                     </p>
                   )}
                   <button
@@ -2250,12 +2331,17 @@ export const TemplateBuilderView: React.FC = () => {
             onClick={() => setClearModalOpen(false)}
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="clear-draft-title"
               className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-[16px] font-bold text-slate-900">Kosongkan Isian?</h3>
+                  <h3 id="clear-draft-title" className="text-[16px] font-bold text-slate-900">
+                    Kosongkan Isian?
+                  </h3>
                   <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
                     Pilih apakah ingin mengosongkan bagian{' '}
                     <strong className="text-slate-900">{activeSectionLabel}</strong> saja atau
