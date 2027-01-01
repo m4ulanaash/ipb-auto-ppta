@@ -1,70 +1,125 @@
-# PPTA Pilot (PPTA IPB Edisi 2026)
+<div align="center">
 
-Aplikasi web berbasis peramban (*100% client-side*) untuk memeriksa kepatuhan, merapikan format secara otomatis, dan menyusun naskah tugas akhir Microsoft Word (`.docx`) maupun paket LaTeX Overleaf (`.zip`) sesuai **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026**.
+<a href="https://github.com/m4ulanaash/ppta-pilot">
+  <img src=".github/assets/readme-banner.png" alt="PPTA Pilot — Format tugas akhir IPB rapi sesuai PPTA 2026" width="100%" />
+</a>
 
-Seluruh pemrosesan berkas `.docx` berjalan lokal di peramban pengguna sehingga berkas naskah tugas akhir tidak pernah diunggah ke server eksternal.
+<br />
 
-> **Catatan Privasi Layanan Opsional:** Hanya jika Anda secara sadar menekan fitur eksternal opsional—seperti pencarian metadata DOI/judul (**Crossref API**) atau terjemahan otomatis abstrak ID/EN (**Google Translate / MyMemory**)—potongan teks kueri/abstrak tersebut dikirim langsung dari peramban ke API publik terkait. Draf *Buat Baru* juga disimpan lokal di `localStorage` peramban Anda (kosongkan draf jika menggunakan komputer umum/kampus).
+[![CI](https://github.com/m4ulanaash/ppta-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/m4ulanaash/ppta-pilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0B2545.svg)](LICENSE)
+![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178c6?logo=typescript&logoColor=white)
+![Vite 6](https://img.shields.io/badge/Vite-6-646cff?logo=vite&logoColor=white)
+![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
+![Client-Side](https://img.shields.io/badge/Client--Side-Tanpa_Unggah_.docx-0f766e)
+
+[Fitur Utama](#ruang-kerja-utama) · [Arsitektur](#alur--arsitektur) · [Mulai Cepat](#mulai-cepat) · [Pengujian](#pengujian--ci) · [Privasi](#privasi--layanan-opsional) · [Troubleshooting](#troubleshooting) · [Dokumentasi](#dokumentasi-terkait)
+
+</div>
+
+### Tampilan Aplikasi
+
+| Halaman Awal | Audit `.docx` Beranotasi | Diff Side-by-Side |
+| :---: | :---: | :---: |
+| <img src=".github/assets/preview-welcome.png" alt="Tampilan awal PPTA Pilot" width="100%" /> | <img src=".github/assets/preview-workbench.png" alt="Audit berkas .docx beranotasi di menu Periksa & Rapikan" width="100%" /> | <img src=".github/assets/preview-diff.png" alt="Hasil perapihan otomatis dan perbandingan cetak sebelum vs sesudah" width="100%" /> |
 
 ---
 
-## Ringkasan Ruang Kerja
+| 🔒 Tanpa Unggah `.docx` | 📋 18 Parameter Audit | 📄 16 Templat Resmi | 📚 KBBI VI Lokal |
+| :--- | :--- | :--- | :--- |
+| Pemrosesan berkas `.docx`, teks, & gambar berjalan di peramban (tidak dikirim ke server kami). | Audit layout, margin mirror, font, bab, satuan SI, EYD V, sitasi CSE 9, tabel, & DPI. | Skripsi, Tesis, Disertasi, Prototipe, Proyek, TA Berkelompok, Kolokium, & Seminar (ID/EN). | Kamus lokal **118.512 lema** untuk cek ejaan & saran perbaikan tanpa API eksternal. |
 
-Aplikasi dibagi menjadi empat menu utama yang terpisah secara jelas sesuai alur penyusunan tugas akhir:
+> [!NOTE]
+> **Status Independen:** PPTA Pilot adalah alat bantu independen berlisensi MIT dan **bukan produk resmi IPB University**. Selalu lakukan pengecekan akhir bersama dosen pembimbing dan pedoman terbaru program studi masing-masing.
+
+---
+
+## Ruang Kerja Utama
+
+| Menu | Fungsi Utama | Keluaran |
+| :--- | :--- | :--- |
+| **1. Periksa & Rapikan** | Audit & perbaikan otomatis berkas `.docx` maupun teks mentah/Markdown terhadap 18 parameter PPTA 2026 dengan pratinjau anotasi & diff *side-by-side*. | `.docx` rapi, catatan diff `.txt` |
+| **2. Buat Baru** | Wizard 3 tahap (*Pilih Templat → Isi Naskah → Pratinjau & Unduh*) berbasis **Modular Block Composer** lengkap dengan cetak biru sampul *live*. | `.docx` PPTA 2026, Overleaf `.zip`, draf `.json`, `.bib` |
+| **3. Alat Bantu** | Penyusun Abstrak, Penyusun Tabel 3-garis terbuka, Cek Ejaan KBBI VI & EYD V, Uji Angka & Satuan SI, Pemeriksa 300 DPI, Format Sitasi CSE 9, & Kalkulator TKT. | Tabel siap tempel/injeksi `.docx`, sitasi, skor TKT |
+| **4. Panduan & Tutorial** | Referensi tata letak, warna sampul fakultas, kaidah angka/tabel/sitasi, unduhan `ipb.csl` & `ipb-en.csl`, serta video & audio panduan 6 bab. | File `.csl`, panduan cetak, media tutorial |
+
+<details>
+<summary><b>Lihat rincian fitur tiap menu</b></summary>
 
 ### 1. Periksa & Rapikan
-Pemeriksaan dan perbaikan otomatis berkas `.docx` (maupun teks mentah / Markdown) terhadap **18 parameter kepatuhan PPTA IPB 2026**:
-- **Tata Letak & Kertas:** Ukuran kertas A4 (`21,0 x 29,7 cm`), pias bolak-balik (*mirror margins* 4-3-3-3 cm), spasi tunggal `1,0`, perataan *justify*, dan indentasi paragraf `1 cm`.
-- **Tipografi & Hierarki Bab:** Times New Roman 12 pt (dengan perlindungan blok kode Courier New 11 pt), penjudulan bab 14 pt kapital tebal tanpa awalan `BAB`/`CHAPTER`, serta penomoran subbab maksimal 3 tingkat tanpa titik di belakang angka.
-- **Angka, Satuan SI, & EYD V:** Koreksi spasi satuan (`20oC` -> `20 °C`, `100N` -> `100 N`), tanda hubung (`bab ke 4` -> `bab ke-4`, `2000an` -> `2000-an`), bilangan 4 digit, pemisah titik koma pada deret desimal, serta kata baku ilmiah.
-- **Sitasi CSE Edisi ke-9 & Daftar Pustaka:** Auto-italic *et al.*, validasi sinkronisasi sitasi teks terhadap daftar pustaka, dan penyingkatan nama penerbit resmi Suplemen 9.
-- **Tabel & Gambar:** Format tabel terbuka 3 garis horizontal (Suplemen 5) serta pemeriksaan resolusi gambar tertanam minimal 300 DPI.
-- **Pratinjau Interaktif & Review Diff:** Sorotan temuan langsung pada halaman `.docx` hasil render, inspektor perubahan di sisi kanan, dan perbandingan cetak *side-by-side* **Sebelum vs Sesudah** dengan sinkronisasi gulir per halaman.
+- **Tata Letak & Tipografi:** Kertas A4 (`21,0 × 29,7 cm`), pias bolak-balik (*mirror margins* 4-3-3-3 cm), spasi tunggal `1,0`, *justify*, indentasi `1 cm`, Times New Roman 12 pt (melindungi blok kode Courier New 11 pt), judul bab 14 pt kapital tebal tanpa awalan `BAB`/`CHAPTER`, serta subbab maks. 3 tingkat.
+- **Angka, Satuan SI, & EYD V:** Koreksi spasi satuan (`20oC` → `20 °C`, `100N` → `100 N`), tanda hubung (`bab ke 4` → `bab ke-4`, `2000an` → `2000-an`), bilangan 4 digit, pemisah titik koma pada deret desimal, dan kata baku ilmiah.
+- **Sitasi CSE Edisi ke-9 & Perlindungan Konten:** Auto-italic *et al.*, validasi silang sitasi vs daftar pustaka, penyingkatan penerbit resmi Suplemen 9, serta **perlindungan sitasi hidup Zotero/Mendeley & persamaan matematika OMML**.
+- **Review Diff Interaktif:** Sorotan temuan langsung pada halaman `.docx` hasil render, panel perubahan teks/tata letak/pemeriksaan, perbandingan cetak *side-by-side* **Sebelum vs Sesudah**, dan tombol **Kembali ke Asli**.
 
 ### 2. Buat Baru
-Alur penyusunan naskah 3 tahap (*Pilih Templat -> Isi Naskah -> Pratinjau & Unduh*) berbasis arsitektur **Modular Block Composer** (`src/engine/pptaBlocks.ts`):
-- **16 Templat Resmi (Bahasa Indonesia & English):** Skripsi (Sain-Tek-Kes & Sos-Eko-Hum), Tesis Model I & II, Disertasi Model I & II, Prototipe (Perangkat Lunak, Fisik, Desain), Proyek (Rencana Bisnis, Risalah Kebijakan, Karya Multimedia, Kajian Kasus), Tugas Akhir Berkelompok, Proposal Kolokium, serta Makalah Seminar Hasil.
-- **Pratinjau Cetak Biru Langsung:** Menampilkan miniatur sampul IPB dan susunan bab otomatis sebelum pengisian dimulai.
-- **Kepatuhan XML OOXML Tingkat Lanjut:** Logo Statuta IPB 2,5 cm, posisi nomor halaman header 2,0 cm, paritas halaman genap (`Tim Penguji`) berhadapan dengan halaman ganjil (`Lembar Pengesahan`), `Heading1`/`Heading2`/`Heading3` Times New Roman hitam di `styles.xml` lengkap dengan `keepNext`, baris tabel dengan `cantSplit` dan `tblHeader`, serta Daftar Isi tanpa garis titik-titik.
-- **Opsi Fleksibel:** Sorotan/Highlights, Abstrak Grafis/Ringkasan Visual, dan Departemen bersifat opsional sesuai ketentuan program studi.
-- **Manajemen Draf & Ekspor:** Simpan/muat draf `.json`, isi otomatis pustaka via DOI/judul, impor/ekspor BibTeX (`.bib`), serta ekspor Word (`.docx`) dan paket Overleaf LaTeX (`.zip`).
+- **16 Templat Resmi (ID & EN):** Skripsi (Sain-Tek-Kes & Sos-Eko-Hum), Tesis Model I & II, Disertasi Model I & II, Prototipe (Perangkat Lunak, Fisik, Desain), Proyek (Rencana Bisnis, Risalah Kebijakan, Karya Multimedia, Kajian Kasus), Tugas Akhir Berkelompok, Proposal Kolokium, dan Makalah Seminar Hasil.
+- **OOXML Tingkat Lanjut:** Logo Statuta IPB 2,5 cm, nomor halaman header 2,0 cm, paritas halaman genap (`Tim Penguji`) ↔ ganjil (`Lembar Pengesahan`), `Heading1`–`Heading3` di `styles.xml` dengan `keepNext`, `cantSplit` & `tblHeader` pada tabel, serta opsi Sorotan, Abstrak Grafis/Ringkasan Visual, dan Departemen.
+- **Draf & Ekspor:** Simpan/muat draf `.json`, isi otomatis pustaka via DOI/judul, impor/ekspor BibTeX (`.bib`), ekspor per bab mandiri (`.docx`), dokumen utuh (`.docx`), maupun paket LaTeX Overleaf (`.zip`).
 
 ### 3. Alat Bantu
-Kumpulan alat interaktif terpadu dalam satu menu:
-- **Penyusun Abstrak:** Penyusun abstrak 5 komponen maksimal 200 kata, pengurutan kata kunci sesuai abjad, terjemahan otomatis ID/EN, dan pengiriman langsung ke menu *Buat Baru*.
-- **Penyusun Tabel:** Editor tabel terbuka 3 garis yang mendukung tempel langsung dari Microsoft Excel, Google Sheets, atau SPSS, catatan kaki bertingkat (`a, b, c, ...`), salin langsung ke Word, serta unduh `.docx`.
-- **Uji Angka & Satuan:** Uji dan perbaikan instan penulisan angka dan satuan SI per paragraf.
-- **Pemeriksa Resolusi Gambar:** Cek dimensi piksel, estimasi DPI cetak pada lebar 14 cm/10 cm, dan penghitung panjang judul visual (maksimal 6 kata inti).
-- **Format Sitasi & Penerbit:** Generator sitasi CSE edisi ke-9 dengan pencarian DOI otomatis serta kamus singkatan resmi nama penerbit.
-- **Penilaian TKT (Prototipe):** Kalkulator indikator Tingkat Kesiapan Teknologi (Level 1 sampai 9) lintas 6 domain riset terapan.
+- **Penyusun Abstrak:** Format 5 komponen maks. 200 kata, urut kata kunci otomatis, terjemahan ID/EN, & kirim langsung ke *Buat Baru*.
+- **Penyusun Tabel:** Tabel terbuka 3 garis (Suplemen 5), tempel dari Excel/Google Sheets/SPSS, catatan kaki bertingkat (`a..j`), salin langsung ke Word, unduh `.docx`, & sisipkan langsung ke naskah `.docx`.
+- **Pemeriksa & Kalkulator:** Cek ejaan lokal KBBI VI + EYD V, uji angka & satuan SI, cek dimensi/DPI gambar (target 300 DPI pada lebar 14 cm), generator sitasi CSE 9 + kamus singkatan penerbit, dan penilaian TKT (Level 1–9, 6 domain).
 
 ### 4. Panduan & Tutorial
-Dokumentasi ringkas dan media pembelajaran tanpa gangguan formulir:
-- **Panduan Penulisan:** Ringkasan tata letak dan tipografi, daftar warna sampul cetak resmi per fakultas/sekolah, tabel perbandingan kaidah angka dan satuan, kaidah tabel/gambar/nama pengarang mancanegara, serta unduhan file gaya sitasi resmi IPB (`ipb.csl` dan `ipb-en.csl`) untuk Zotero dan Mendeley.
-- **Tutorial:** Video panduan 1080p dan audio narasi 6 bab dengan pemutar mini lintas menu.
+- **Panduan Penulisan:** Ringkasan aturan PPTA 2026, daftar warna sampul resmi fakultas/sekolah (dengan pencarian), perbandingan kaidah salah vs benar, serta unduhan `public/csl/ipb.csl` & `public/csl/ipb-en.csl` untuk Zotero/Mendeley.
+- **Tutorial Multimedia:** Video panduan 1080p dengan kontrol kecepatan/shortcut keyboard dan audio narasi 6 bab (`preload="none"`) dengan pemutar mini lintas menu.
+
+</details>
 
 ---
 
-## Arsitektur Proyek
+## Alur & Arsitektur
 
-| Direktori / Modul | Peran |
-|---|---|
-| `src/engine/pptaRules.ts` | Konstanta spesifikasi PPTA 2026, daftar fakultas/sekolah, 16 templat, TKT, dan pemformat sitasi CSE. |
-| `src/engine/pptaBlocks.ts` | Komponen blok modular per bagian dokumen, resep per jalur tugas akhir, dan komposer section deterministik. |
-| `src/engine/pptaGenerator.ts` | Orkestrator pembuatan berkas `.docx`, post-processing XML (`mirrorMargins` & TOC), dan ekspor 1 bab mandiri. |
-| `src/engine/pptaChecker.ts` | Auditor 18 parameter kepatuhan OOXML, pengecekan resolusi gambar, dan validasi sitasi silang. |
-| `src/engine/pptaFormatter.ts` | Engine perbaikan `.docx` in-place (run coalescing, auto-italic *et al.*, tabel terbuka, SI, EYD V) dan pelaporan diff. |
-| `src/engine/pdfDocxSanitizer.ts` | Modul isolasi khusus naskah hasil konversi PDF ke Word agar tidak memengaruhi jalur `.docx` asli. |
-| `src/engine/latexExporter.ts` | Generator paket `.zip` LaTeX siap kompilasi di Overleaf (`biblatex` + `biber`). |
-| `src/components/` | Antarmuka 4 ruang kerja utama, pratinjau `.docx` beranotasi, perbandingan *side-by-side*, dan pemutar tutorial. |
+```mermaid
+flowchart LR
+  Input["Input Pengguna\n(.docx · Teks/MD · Draf)"] --> Core["Engine Lokal di Peramban\nChecker · Formatter · Block Composer\nKBBI VI Offline · PDF Sanitizer"]
+  Core --> Preview["Pratinjau & Review\nAnotasi · Diff Side-by-Side\nPDF 1:1 (WASM Opsional)"]
+  Core --> Output["Keluaran\n.docx Rapi · Per Bab · Overleaf .zip\nCatatan Perubahan .txt"]
+  Input -. "Opsional (atas aksi pengguna)" .-> Ext["API Publik Opsional\nCrossref (DOI) · Translate ID/EN\nZetaOffice WASM CDN"]
+```
 
-Untuk dokumentasi lengkap fitur, alur pengguna, dan sistem UI/UX silakan lihat [FITUR_ALUR_DAN_UIUX.md](./FITUR_ALUR_DAN_UIUX.md). Untuk catatan perjalanan pengembangan, rincian audit teknis, keterbatasan yang diketahui, dan panduan kontribusi, silakan lihat [ROADMAP_AND_STATUS.md](./ROADMAP_AND_STATUS.md).
+<details>
+<summary><b>Lihat peta struktur proyek</b></summary>
+
+```text
+ppta-pilot/
+├── .github/workflows/ci.yml      # CI Node 24: lint, typecheck, test:engine, build, test:e2e
+├── e2e.config.ts                 # Konfigurasi E2E lokal (vite preview di 127.0.0.1)
+├── public/
+│   ├── csl/                      # Gaya sitasi resmi ipb.csl & ipb-en.csl
+│   ├── data/kbbi-v6-lema.txt     # Kamus KBBI VI lokal (118.512 lema)
+│   ├── audio/ & video/           # Media tutorial 6 bab
+│   ├── manifest.webmanifest      # Web app manifest + ikon
+│   ├── og-image.png              # Social preview banner (1200×630)
+│   └── zetajs/                   # Worker LibreOffice WASM lokal
+├── scripts/
+│   └── test-engine.ts            # 95 assertion engine (offline)
+├── tests/                        # 19 test E2E browser deterministik (Playwright via e2e)
+└── src/
+    ├── components/               # 4 ruang kerja, pratinjau beranotasi, diff, tutorial
+    ├── data/                     # Chapter & metadata tutorial
+    └── engine/
+        ├── checker/              # Pipeline 4 tahap & 8 modul domain (18 parameter)
+        ├── formatter/            # Formatter in-place, run helper, & plain-text formatter
+        ├── kbbiSpellchecker.ts   # Spellchecker KBBI VI offline
+        ├── latexExporter.ts      # Ekspor paket Overleaf .zip (biblatex + biber)
+        ├── pdfDocxSanitizer.ts   # Heuristik terisolasi khusus konversi PDF → Word
+        ├── pptaBlocks.ts         # Modular Block Composer
+        ├── pptaGenerator.ts      # Generator 16 templat + ekspor 1 bab mandiri
+        ├── pptaRules.ts          # Konstanta aturan PPTA 2026 & formatter CSE 9
+        └── wasmPdfConverter.ts   # Pratinjau PDF 1:1 via LibreOffice WASM (ZetaJS)
+```
+
+</details>
 
 ---
 
-## Menjalankan Secara Lokal
+## Mulai Cepat
 
-Pastikan **Node.js 18+** sudah terpasang.
+**Prasyarat:** **Node.js `22.22.3+` atau `24.8+`** (disarankan **Node.js 24 LTS** agar cocok dengan CI dan runner E2E `e2e`).
 
 ```bash
 # 1. Kloning repositori
@@ -74,41 +129,79 @@ cd ppta-pilot
 # 2. Pasang dependensi
 npm install
 
-# 3. Jalankan server pengembangan
+# 3. Jalankan server pengembangan lokal
 npm run dev
 ```
 
-Buka `http://localhost:5173/` pada peramban (atau gunakan `npm run dev -- --port 5180` jika port 5173 sedang digunakan).
+Buka `http://localhost:5173/` (atau gunakan `npm run dev -- --port 5180` bila port 5173 terpakai).
 
-```bash
-# Verifikasi TypeScript, jalankan test suite engine (offline), dan build produksi
-npm run typecheck
-npm run test:engine
-npm run build
-```
+### Perintah yang Tersedia
 
----
-
-## Troubleshooting Umum
-
-- **Windows PowerShell menolak `npm` (`running scripts is disabled`):** Jalankan dengan `npm.cmd` (misalnya `npm.cmd run dev` atau `npm.cmd run test:engine`), atau gunakan Command Prompt (`cmd`) / Git Bash.
-- **Pratinjau PDF 1:1 (WASM) tidak tersedia:** Mesin LibreOffice WASM membutuhkan `SharedArrayBuffer` yang aktif hanya ketika header `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: credentialless` terpasang (sudah dikonfigurasi otomatis di `vite.config.ts` dan `vercel.json`). Pastikan mengakses via `localhost` atau HTTPS.
-- **Gagal membuka berkas `.docx`:** Pastikan berkas tidak rusak (*corrupt*), bukan format `.doc` lama (simpan ulang sebagai `.docx` di Word), dan tidak terproteksi kata sandi.
-- **Pencarian DOI atau terjemahan gagal / timeout:** Fitur ini memerlukan koneksi internet aktif dan memiliki batas waktu 12 detik per permintaan. Anda tetap dapat menggunakan seluruh fitur audit, perapihan, dan generator `.docx` secara 100% offline.
+| Perintah | Deskripsi |
+| :--- | :--- |
+| `npm run dev` | Menjalankan server pengembangan Vite (lengkap dengan header COOP/COEP). |
+| `npm run lint` | Menjalankan linter **Biome** pada `src/` dan `scripts/`. |
+| `npm run typecheck` | Pemeriksaan tipe TypeScript (`tsc --noEmit`). |
+| `npm run test:engine` | Menjalankan **95 assertion** pengujian engine secara offline (anti-destruksi, idempotency, KBBI VI, Zotero/OMML, 16 templat, konsistensi rilis). |
+| `npm run build` | Kompilasi TypeScript + build produksi ke `dist/`. |
+| `npm run preview` | Menjalankan preview lokal dari hasil build `dist/`. |
+| `npm run test:e2e` | Menjalankan **19 test E2E browser deterministik** lokal di `127.0.0.1` (tanpa API key AI maupun jaringan luar). |
 
 ---
 
-## Teknologi yang Digunakan
+## Pengujian & CI
 
-- **Antarmuka:** React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Lucide Icons, Public Sans & Newsreader
-- **Pemrosesan Dokumen Lokal:** `docx`, `jszip`, `docx-preview`, `file-saver`, native browser `DOMParser` & `XMLSerializer`
-- **Layanan Opsional (CORS Publik):** Crossref API (pencarian metadata DOI/judul) dan layanan terjemahan otomatis ID/EN
+Setiap push dan pull request ke `main` otomatis diverifikasi oleh [`.github/workflows/ci.yml`](.github/workflows/ci.yml) pada **Node.js 24**:
+
+1. `npm run lint` — **0 error, 0 warning** Biome pada `src/` dan `scripts/`.
+2. `npm run typecheck` — validasi tipe ketat.
+3. `npm run test:engine` — 95 assertion engine (offline, termasuk *round-trip* 16 templat & proteksi Zotero/OMML).
+4. `npm run build` — build produksi Vite.
+5. `npm run test:e2e` — 19 test browser Chromium deterministik pada `http://127.0.0.1` (routing hash, responsif `320px`/`360px`, workbench diff & restore, KBBI VI, tabel, sitasi, dialog & modal, CSL lokal, dan streaming audio `206`).
+
+> Untuk memasang browser Chromium lokal saat pertama kali menjalankan `test:e2e`, jalankan `npx @e2e-dev/web install chromium`.
 
 ---
 
-## Referensi & Catatan
+## Privasi & Layanan Opsional
 
-- **Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026** (Suplemen 1 sampai 9 Bahasa Indonesia dan Bahasa Inggris).
-- Adaptasi gaya sitasi CSL dan ekosistem LaTeX IPB dari [`bennyistanto/csl-ipb`](https://github.com/bennyistanto/csl-ipb) dan [`raihanpka/ipb-thesis-latex`](https://github.com/raihanpka/ipb-thesis-latex).
+| Fitur | Lokasi Pemrosesan | Data yang Keluar |
+| :--- | :--- | :--- |
+| Audit, Auto-Fix `.docx`, KBBI VI, Gambar DPI, Generator `.docx`/LaTeX | **Lokal di Browser** | Tidak ada |
+| Draf menu *Buat Baru* | **`localStorage` Browser** | Tidak ada (kosongkan bila di komputer bersama) |
+| Font Antarmuka (`index.html`) | Google Fonts CDN | Permintaan standar ke `fonts.googleapis.com` / `fonts.gstatic.com` |
+| Cari Otomatis DOI / Judul *(opsional)* | Crossref API (publik) | Teks DOI atau judul yang dicari |
+| Terjemahan Otomatis ID/EN *(opsional)* | Google Translate / MyMemory | Teks abstrak saat tombol ditekan |
+| Pratinjau `PDF 1:1` *(opsional)* | Konversi di Browser (WASM) | Unduhan runtime ±51 MB dari CDN ZetaOffice (di-cache lokal) |
 
-> **Catatan:** Aplikasi ini adalah alat bantu independen untuk mempercepat pengecekan dan penyiapan format naskah tugas akhir. Tetap lakukan peninjauan akhir bersama dosen pembimbing dan pedoman terbaru program studi masing-masing.
+---
+
+## Troubleshooting
+
+<details>
+<summary><b>Buka daftar solusi masalah umum</b></summary>
+
+- **Windows PowerShell menolak `npm` (`running scripts is disabled`):** Gunakan `npm.cmd` / `npx.cmd` (mis. `npm.cmd run dev`), atau jalankan lewat Git Bash / Command Prompt.
+- **Pratinjau `PDF 1:1` (WASM) tidak tersedia:** Membutuhkan `SharedArrayBuffer` yang aktif hanya dengan header `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: credentialless` (sudah diatur di `vite.config.ts`, `vercel.json`, dan `public/_headers`). Akses melalui `localhost` atau HTTPS.
+- **Gagal membuka berkas `.docx`:** Pastikan berkas tidak rusak, bukan `.doc` lama (simpan ulang sebagai `.docx`), tidak terproteksi kata sandi, dan tidak melebihi batas ukuran aman 35 MB.
+- **Pencarian DOI atau terjemahan gagal / timeout:** Membutuhkan koneksi internet aktif (batas waktu 12 detik). Fitur audit, perapihan, KBBI VI, dan generator `.docx` tetap berjalan tanpa API eksternal.
+
+</details>
+
+---
+
+## Teknologi & Referensi
+
+- **Stack Utama:** React 19 · TypeScript 5.8 · Vite 6 · Tailwind CSS v4 · Lucide Icons · Public Sans & Newsreader
+- **Pemrosesan Dokumen:** `docx` · `jszip` · `docx-preview` · `pdfjs-dist` · `zetajs` · `file-saver` · native `DOMParser` & `XMLSerializer`
+- **Kualitas & Testing:** Biome · `tsx` · `e2e` + `@e2e-dev/web` (Chromium)
+- **Acuan & Adaptasi:** Pedoman Penyajian Tugas Akhir (PPTA) IPB University Edisi 2026 (Suplemen 1–9 ID/EN), [`bennyistanto/csl-ipb`](https://github.com/bennyistanto/csl-ipb), dan [`raihanpka/ipb-thesis-latex`](https://github.com/raihanpka/ipb-thesis-latex).
+
+---
+
+## Dokumentasi Terkait
+
+- [FITUR_ALUR_DAN_UIUX.md](FITUR_ALUR_DAN_UIUX.md) — rincian fitur, alur pengguna, dan sistem antarmuka.
+- [PEDOMAN_RULES_PPTA_IPB_2026.md](PEDOMAN_RULES_PPTA_IPB_2026.md) — spesifikasi aturan hasil bedah buku utama, Suplemen 1–9, dan templat resmi `.dotx`.
+- [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md) — riwayat pengembangan, status kepatuhan, *known bugs*, dan panduan kontributor.
+- [LICENSE](LICENSE) — lisensi MIT.

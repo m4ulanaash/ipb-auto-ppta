@@ -410,7 +410,7 @@ export const WasmPdfPreviewPane: React.FC<WasmPdfPreviewPaneProps> = ({
 
           <div className="mt-3.5 flex items-center gap-2 rounded-xl bg-teal-50/80 px-3 py-2 text-[12px] font-medium text-teal-800">
             <ShieldCheck className="h-4 w-4 shrink-0 text-teal-700" />
-            <span>100% lokal di peramban · naskah tidak dikirim ke server mana pun</span>
+            <span>Diproses di peramban · naskah tidak dikirim ke server mana pun</span>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">

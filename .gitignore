@@ -22,3 +22,8 @@ Thumbs.db
 
 # E2E runner outputs
 .e2e/
+
+# Local promo & raw marketing assets (jangan di-push ke repo kode)
+# Catatan: public/video/*.mp4 tetap dilacak karena dipakai langsung oleh halaman Tutorial.
+/promo/
+/PPTA-Pilot-*.mp4

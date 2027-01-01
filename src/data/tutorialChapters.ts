@@ -22,7 +22,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: '01-pengenalan',
     number: '01',
     title: 'Pengenalan PPTA Pilot 2026',
-    subtitle: 'Gambaran umum aplikasi, privasi 100% lokal di peramban, dan jalur kerja cepat.',
+    subtitle: 'Gambaran umum aplikasi, pemrosesan lokal berkas .docx, dan jalur kerja cepat.',
     targetTab: 'checker',
     targetTabLabel: 'Buka Periksa & Rapikan',
     audioSrc: '/audio/01-pengenalan.mp3',
@@ -33,7 +33,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
         detail: 'Periksa & Rapikan (audit dan perbaikan otomatis .docx/teks), Buat Baru (16 templat Word & LaTeX), Alat Bantu (Abstrak, Tabel, KBBI VI, SI, DPI, Sitasi, TKT), dan Panduan & Tutorial.',
       },
       {
-        title: 'Privasi 100% Lokal di Peramban',
+        title: 'Pemrosesan Dokumen Lokal di Peramban',
         detail: 'Seluruh pemeriksaan dan pemformatan file .docx berlangsung langsung di peramban tanpa mengunggah naskah tugas akhir ke server eksternal.',
       },
       {
