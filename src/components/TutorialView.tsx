@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -22,7 +23,7 @@ import {
   FULL_TUTORIAL_AUDIO_URL,
   FULL_TUTORIAL_VIDEO_URL,
   TUTORIAL_CHAPTERS,
-  TutorialTargetTab,
+  type TutorialTargetTab,
 } from '../data/tutorialChapters';
 
 export interface TutorialAudioController {
@@ -47,6 +48,8 @@ interface TutorialViewProps {
   onJumpToFeature: (tab: TutorialTargetTab) => void;
 }
 
+const SPEED_STEPS = [0.75, 1, 1.25, 1.5, 2];
+
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const m = Math.floor(sec / 60);
@@ -68,7 +71,6 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [hudBadge, setHudBadge] = useState<string | null>(null);
 
-  const SPEED_STEPS = [0.75, 1, 1.25, 1.5, 2];
 
   const showHud = (msg: string) => {
     setHudBadge(msg);
@@ -97,7 +99,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
     if (videoRef.current) {
       videoRef.current.playbackRate = videoRate;
     }
-  }, [videoRate, viewMode]);
+  }, [videoRate]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -166,10 +168,28 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
     }
   };
 
+  const videoKeyHandlersRef = useRef({
+    rate: videoRate,
+    skip: handleVideoSkip,
+    togglePlay: handleVideoTogglePlay,
+    toggleFullscreen: handleToggleFullscreen,
+    toggleMute: handleVideoToggleMute,
+    setRate: handleVideoRateChange,
+  });
+  videoKeyHandlersRef.current = {
+    rate: videoRate,
+    skip: handleVideoSkip,
+    togglePlay: handleVideoTogglePlay,
+    toggleFullscreen: handleToggleFullscreen,
+    toggleMute: handleVideoToggleMute,
+    setRate: handleVideoRateChange,
+  };
+
   // Global keyboard shortcuts when Video mode is active (works in BOTH normal & fullscreen!)
   useEffect(() => {
     if (viewMode !== 'video') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const h = videoKeyHandlersRef.current;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -182,7 +202,7 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
         if (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range') {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
             e.preventDefault();
-            handleVideoSkip(e.key === 'ArrowRight' ? 10 : -10);
+            h.skip(e.key === 'ArrowRight' ? 10 : -10);
           }
         }
         return;
@@ -190,33 +210,32 @@ export const TutorialView: React.FC<TutorialViewProps> = ({ audio, onJumpToFeatu
 
       if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
         e.preventDefault();
-        handleVideoSkip(10);
+        h.skip(10);
       } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
-        handleVideoSkip(-10);
+        h.skip(-10);
       } else if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
-        handleVideoTogglePlay();
+        h.togglePlay();
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
-        handleToggleFullscreen();
+        h.toggleFullscreen();
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
-        handleVideoToggleMute();
+        h.toggleMute();
       } else if (e.key === '>' || (e.shiftKey && e.key === '.')) {
         e.preventDefault();
-        const idx = SPEED_STEPS.indexOf(videoRate);
-        if (idx < SPEED_STEPS.length - 1) handleVideoRateChange(SPEED_STEPS[idx + 1]);
+        const idx = SPEED_STEPS.indexOf(h.rate);
+        if (idx < SPEED_STEPS.length - 1) h.setRate(SPEED_STEPS[idx + 1]);
       } else if (e.key === '<' || (e.shiftKey && e.key === ',')) {
         e.preventDefault();
-        const idx = SPEED_STEPS.indexOf(videoRate);
-        if (idx > 0) handleVideoRateChange(SPEED_STEPS[idx - 1]);
+        const idx = SPEED_STEPS.indexOf(h.rate);
+        if (idx > 0) h.setRate(SPEED_STEPS[idx - 1]);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, videoRate, videoDuration]);
+  }, [viewMode]);
 
   const handleJumpVideoToChapter = (idx: number, startSec: number) => {
     setActiveVideoChapter(idx);

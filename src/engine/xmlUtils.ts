@@ -293,7 +293,7 @@ export function classifyParagraph(
   text: string,
   styleId: string,
   inBibliography: boolean,
-  indexFromStart: number,
+  _indexFromStart: number,
   seenFirstMajorHeading: boolean,
 ): ParagraphRole {
   const trimmed = text.trim();

@@ -1,6 +1,6 @@
 import {
-  ReferenceEntry,
-  ReferenceType,
+  type ReferenceEntry,
+  type ReferenceType,
   abbreviatePublisherSupplement9,
 } from './pptaRules';
 
@@ -115,7 +115,7 @@ export async function fetchReferenceByDoi(rawDoi: string): Promise<ReferenceEntr
     .trim()
     .replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')
     .replace(/^doi:\s*/i, '');
-  if (!cleanDoi || !cleanDoi.includes('/')) {
+  if (!cleanDoi?.includes('/')) {
     throw new Error('Format DOI tidak valid. Contoh: 10.1038/s41586-020-2649-2');
   }
   const url = `https://api.crossref.org/works/${encodeURIComponent(cleanDoi)}`;

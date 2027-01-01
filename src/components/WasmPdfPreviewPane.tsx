@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
@@ -190,6 +191,8 @@ export const WasmPdfPreviewPane: React.FC<WasmPdfPreviewPaneProps> = ({
 }) => {
   const internalScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = scrollContainerRef ?? internalScrollRef;
+  const onPageInfoChangeRef = useRef(onPageInfoChange);
+  onPageInfoChangeRef.current = onPageInfoChange;
 
   const [paneWidth, setPaneWidth] = useState(760);
   const [consentGranted, setConsentGranted] = useState<boolean>(() => isWasmEngineLoaded());
@@ -261,7 +264,7 @@ export const WasmPdfPreviewPane: React.FC<WasmPdfPreviewPaneProps> = ({
         setPdfDoc(loadedDoc);
         setTotalPages(loadedDoc.numPages);
         setProgress(null);
-        onPageInfoChange?.({ currentPage: 1, totalPages: loadedDoc.numPages });
+        onPageInfoChangeRef.current?.({ currentPage: 1, totalPages: loadedDoc.numPages });
       })
       .catch((err) => {
         if (cancelled) return;

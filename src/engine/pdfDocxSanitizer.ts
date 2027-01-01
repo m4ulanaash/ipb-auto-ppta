@@ -146,7 +146,7 @@ export function splitGluedApprovalLecturerLine(doc: Document, p: Element): boole
 
     if (titleOffset >= start && titleOffset < end) {
       const parentRun = tNode.parentNode as Element | null;
-      if (!parentRun || parentRun.localName !== 'r' || !parentRun.parentNode) return false;
+      if (parentRun?.localName !== 'r' || !parentRun.parentNode) return false;
 
       const localIdx = titleOffset - start;
       const beforePart = val.slice(0, localIdx).replace(/\s+$/, '');

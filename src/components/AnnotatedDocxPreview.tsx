@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { renderAsync } from 'docx-preview';
 import {
@@ -149,6 +150,8 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
   const [activeCallout, setActiveCallout] = useState<string | null>(null);
   const [hoverNote, setHoverNote] = useState<HoverNoteState | null>(null);
 
+  const focusTargetRef = useRef<(target: MappedTarget | undefined) => void>(() => {});
+
   // Measure left preview pane width for crisp Fit zoom
   useEffect(() => {
     const el = scrollRef.current;
@@ -161,7 +164,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [isFullscreen]);
+  }, []);
 
   // Close fullscreen on Escape
   useEffect(() => {
@@ -327,7 +330,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
           setExpandedCheckIds((prev) => ({ ...prev, [checkId]: true }));
           setSelectedCheckId(checkId);
           setOccurrenceIdx(idx);
-          focusTargetElement(list[idx]);
+          focusTargetRef.current(list[idx]);
         };
 
         host.onmousemove = (evt) => {
@@ -416,6 +419,7 @@ export const AnnotatedDocxPreview: React.FC<AnnotatedDocxPreviewProps> = ({
       scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   };
+  focusTargetRef.current = focusTargetElement;
 
   const handleSelectCheck = (check: CheckItem, nextIdx = 0) => {
     setExpandedCheckIds((prev) => ({ ...prev, [check.id]: true }));

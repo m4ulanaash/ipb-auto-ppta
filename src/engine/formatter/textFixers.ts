@@ -1,5 +1,5 @@
 import { EYD_REPLACEMENTS } from '../pptaChecker';
-import { DocumentLanguage, SUPPLEMENT_9_PUBLISHERS } from '../pptaRules';
+import { type DocumentLanguage, SUPPLEMENT_9_PUBLISHERS } from '../pptaRules';
 
 /**
  * Shields URLs, DOIs, and email addresses with private-use placeholders so text-level fixes

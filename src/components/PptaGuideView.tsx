@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react';
 import { searchReferencesByQuery } from '../engine/crossrefClient';
 import {
-  KbbiDictionary,
+  type KbbiDictionary,
   checkTextWithKbbi,
   loadKbbiDictionary,
   lookupWordInKbbi,
@@ -28,12 +29,12 @@ import {
 import { autoFixEydInText, autoFixSupplement4InText } from '../engine/pptaFormatter';
 import {
   IPB_FACULTIES,
-  ReferenceType,
+  type ReferenceType,
   SUPPLEMENT_3_TRL_DOMAINS,
   SUPPLEMENT_7_AUTHOR_RULES,
   SUPPLEMENT_9_PUBLISHERS,
   TRL_LEVELS_BY_DOMAIN,
-  TrlDomainId,
+  type TrlDomainId,
   abbreviatePublisherSupplement9,
   countContentWordsExcludingPrepositions,
   formatBibliographyCSE,

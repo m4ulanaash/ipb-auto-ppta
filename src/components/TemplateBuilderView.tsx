@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { saveAs } from 'file-saver';
 import {
@@ -20,7 +21,7 @@ import {
   parseBibtexToReferences,
 } from '../engine/latexExporter';
 import {
-  PptaTemplateData,
+  type PptaTemplateData,
   generatePptaTemplateDocx,
   generateSingleChapterDocx,
   getBlankTemplateData,
@@ -29,16 +30,16 @@ import {
 } from '../engine/pptaGenerator';
 import { translateAbstractBundle } from '../engine/translator';
 import {
-  DocumentLanguage,
-  DocumentTemplateId,
+  type DocumentLanguage,
+  type DocumentTemplateId,
   IPB_FACULTIES,
-  MarginMode,
+  type MarginMode,
   PPTA_SPECS,
   PPTA_TEMPLATES,
-  PresentationMode,
-  ReferenceEntry,
-  ReferenceType,
-  SpacingMode,
+  type PresentationMode,
+  type ReferenceEntry,
+  type ReferenceType,
+  type SpacingMode,
   abbreviatePublisherSupplement9,
   countContentWordsExcludingPrepositions,
   countWords,

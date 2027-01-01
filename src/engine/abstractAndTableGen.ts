@@ -12,7 +12,7 @@ import {
   WidthType,
 } from 'docx';
 import {
-  DocumentLanguage,
+  type DocumentLanguage,
   PPTA_SPECS,
   cmToTwips,
   countWords,

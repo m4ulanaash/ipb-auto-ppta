@@ -89,6 +89,11 @@
   transition: background-color 150ms ease, box-shadow 180ms ease;
 }
 
+.ts-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .ts-button:hover:not(:disabled)::before {
   background: var(--ts-btn-hover, #133866);
   box-shadow:
@@ -99,11 +104,6 @@
 
 .ts-button:active:not(:disabled) {
   transform: translateY(1px) scale(0.99);
-}
-
-.ts-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .ts-button-teal {
@@ -522,6 +522,11 @@
   -webkit-box-decoration-break: clone;
 }
 
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-active span,
+.docx-compare-pane p.ppta-hl-inline.ppta-hl-active a {
+  border-bottom: 3px solid #0B2545 !important;
+}
+
 .docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-before span,
 .docx-compare-pane.show-diff-highlights p.ppta-hl-inline.ppta-diff-before a {
   background-color: #FECDD3 !important;
@@ -536,11 +541,6 @@
   border-bottom: 2px solid #059669;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-}
-
-.docx-compare-pane p.ppta-hl-inline.ppta-hl-active span,
-.docx-compare-pane p.ppta-hl-inline.ppta-hl-active a {
-  border-bottom: 3px solid #0B2545 !important;
 }
 
 @media print {

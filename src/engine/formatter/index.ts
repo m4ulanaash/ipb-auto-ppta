@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { checkDocxCompliance } from '../pptaChecker';
-import { DocumentLanguage, PPTA_SPECS, cmToTwips } from '../pptaRules';
+import { type DocumentLanguage, PPTA_SPECS, cmToTwips } from '../pptaRules';
 import {
   clampParagraphTabStops,
   cleanPdfHeadingArtifact,

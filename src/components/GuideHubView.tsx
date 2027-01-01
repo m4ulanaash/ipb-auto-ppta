@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -7,10 +8,10 @@ import {
   Ruler,
   Table2,
 } from 'lucide-react';
-import { TutorialTargetTab } from '../data/tutorialChapters';
-import { GuideTopicId, PptaGuideView } from './PptaGuideView';
-import { ToolHubId } from './ToolsHubView';
-import { TutorialAudioController, TutorialView } from './TutorialView';
+import type { TutorialTargetTab } from '../data/tutorialChapters';
+import { type GuideTopicId, PptaGuideView } from './PptaGuideView';
+import type { ToolHubId } from './ToolsHubView';
+import { type TutorialAudioController, TutorialView } from './TutorialView';
 
 interface GuideHubViewProps {
   audio: TutorialAudioController;

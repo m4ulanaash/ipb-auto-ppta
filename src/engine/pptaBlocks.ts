@@ -4,7 +4,7 @@ import {
   Header,
   HeadingLevel,
   ImageRun,
-  ISectionOptions,
+  type ISectionOptions,
   LeaderType,
   NumberFormat,
   PageNumber,
@@ -26,10 +26,10 @@ import {
 } from './abstractAndTableGen';
 import type { AttachedPptaTable, ChapterContent, PptaTemplateData } from './pptaGenerator';
 import {
-  DocumentLanguage,
-  FacultyInfo,
+  type DocumentLanguage,
+  type FacultyInfo,
   PPTA_SPECS,
-  TemplateSpec,
+  type TemplateSpec,
   cmToTwips,
   formatBibliographyCSE,
   ptToHalfPoints,

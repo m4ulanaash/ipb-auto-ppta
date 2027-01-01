@@ -8,8 +8,8 @@ import {
 } from 'docx';
 import type { PptaTableSpec } from './abstractAndTableGen';
 import {
-  BlockBuildContext,
-  DocBlock,
+  type BlockBuildContext,
+  type DocBlock,
   assembleBlocksForTemplate,
   buildChapterBlock,
   composeBlocksIntoSections,
@@ -17,15 +17,15 @@ import {
   toAbstractTitleCase,
 } from './pptaBlocks';
 import {
-  DocumentLanguage,
-  DocumentTemplateId,
+  type DocumentLanguage,
+  type DocumentTemplateId,
   IPB_FACULTIES,
-  MarginMode,
+  type MarginMode,
   PPTA_SPECS,
   PPTA_TEMPLATES,
-  PresentationMode,
-  ReferenceEntry,
-  SpacingMode,
+  type PresentationMode,
+  type ReferenceEntry,
+  type SpacingMode,
   cmToTwips,
   ptToHalfPoints,
   sortKeywordsAlphabetically,
@@ -845,7 +845,7 @@ export function getBlankTemplateData(
 function withDocxPlaceholders(raw: PptaTemplateData): PptaTemplateData {
   const isEn = raw.language === 'en';
   const fill = (val: string | undefined, fallbackId: string, fallbackEn: string) =>
-    val && val.trim() ? val : isEn ? fallbackEn : fallbackId;
+    val?.trim() ? val : isEn ? fallbackEn : fallbackId;
 
   return {
     ...raw,

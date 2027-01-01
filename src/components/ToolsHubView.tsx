@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import {
   Calculator,
   FileText,
@@ -10,7 +11,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { AbstractTableStudioView } from './AbstractTableStudioView';
-import { GuideTopicId, PptaGuideView } from './PptaGuideView';
+import { type GuideTopicId, PptaGuideView } from './PptaGuideView';
 
 export type ToolHubId =
   | 'abstract'

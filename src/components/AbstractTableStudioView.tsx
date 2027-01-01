@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { saveAs } from 'file-saver';
 import {
   AlertCircle,
@@ -19,11 +20,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  AbstractBuilderFields,
-  ColumnAlign,
+  type AbstractBuilderFields,
+  type ColumnAlign,
   PPTA_TABLE_PRESETS,
-  PptaTableSpec,
-  TableInsertPosition,
+  type PptaTableSpec,
+  type TableInsertPosition,
   composeAbstract2026,
   generateAbstractOnlyDocx,
   generatePptaTableDocx,
@@ -31,7 +32,7 @@ import {
   normalizeTableCaptionPpta,
   parseSpreadsheetPaste,
 } from '../engine/abstractAndTableGen';
-import { DocumentLanguage, countWords, sortKeywordsAlphabetically } from '../engine/pptaRules';
+import { type DocumentLanguage, countWords, sortKeywordsAlphabetically } from '../engine/pptaRules';
 import { translateAbstractBundle } from '../engine/translator';
 
 interface AbstractTableStudioViewProps {

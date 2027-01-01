@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -11,9 +12,9 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { SharedDocxFile } from '../App';
-import { ComplianceReport, checkDocxCompliance } from '../engine/pptaChecker';
+import { type ComplianceReport, checkDocxCompliance } from '../engine/pptaChecker';
 import {
-  FormatResult,
+  type FormatResult,
   formatDocxToPpta,
   formatPlainTextToPpta,
 } from '../engine/pptaFormatter';
@@ -24,12 +25,12 @@ import {
   getDefaultTemplateData,
 } from '../engine/pptaGenerator';
 import {
-  DocumentLanguage,
-  DocumentTemplateId,
-  MarginMode,
+  type DocumentLanguage,
+  type DocumentTemplateId,
+  type MarginMode,
   PPTA_SPECS,
   PPTA_TEMPLATES,
-  SpacingMode,
+  type SpacingMode,
 } from '../engine/pptaRules';
 import { AnnotatedDocxPreview } from './AnnotatedDocxPreview';
 import { DiffReviewPanel } from './DiffReviewPanel';
@@ -132,12 +133,11 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
-  useEffect(() => {
-    if (sharedDocx && sharedDocx.fileName !== currentFileName && !loading) {
-      runCheck(sharedDocx.buffer, sharedDocx.fileName);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedDocx?.fileName]);
+  const sharedSyncRef = useRef<{
+    currentFileName: string;
+    loading: boolean;
+    runCheck: (buffer: ArrayBuffer, fileName: string) => void;
+  }>({ currentFileName: '', loading: false, runCheck: () => {} });
 
   const runCheck = async (
     buffer: ArrayBuffer,
@@ -171,6 +171,18 @@ export const DocumentWorkbenchView: React.FC<DocumentWorkbenchViewProps> = ({
       setLoading(false);
     }
   };
+
+  sharedSyncRef.current = { currentFileName, loading, runCheck };
+
+  useEffect(() => {
+    if (
+      sharedDocx &&
+      sharedDocx.fileName !== sharedSyncRef.current.currentFileName &&
+      !sharedSyncRef.current.loading
+    ) {
+      sharedSyncRef.current.runCheck(sharedDocx.buffer, sharedDocx.fileName);
+    }
+  }, [sharedDocx]);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;

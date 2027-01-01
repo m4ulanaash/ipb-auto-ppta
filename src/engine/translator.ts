@@ -1,4 +1,4 @@
-import { DocumentLanguage, PPTA_SPECS, sortKeywordsAlphabetically } from './pptaRules';
+import { type DocumentLanguage, PPTA_SPECS, sortKeywordsAlphabetically } from './pptaRules';
 
 const TRANSLATE_TIMEOUT_MS = 12_000;
 

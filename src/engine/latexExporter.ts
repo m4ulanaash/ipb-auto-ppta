@@ -1,10 +1,10 @@
 import JSZip from 'jszip';
-import { AttachedPptaTable, PptaTemplateData } from './pptaGenerator';
+import type { AttachedPptaTable, PptaTemplateData } from './pptaGenerator';
 import {
   IPB_FACULTIES,
   PPTA_TEMPLATES,
-  ReferenceEntry,
-  ReferenceType,
+  type ReferenceEntry,
+  type ReferenceType,
   abbreviatePublisherSupplement9,
   sortKeywordsAlphabetically,
 } from './pptaRules';

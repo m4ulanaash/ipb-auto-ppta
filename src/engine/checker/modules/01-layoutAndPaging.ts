@@ -138,7 +138,7 @@ export function runLayoutAndPagingChecks(ctx: ParsedDocxContext): LayoutCheckOut
   const coverBlocks = getBlocksByKind(ctx, 'cover');
   if (coverBlocks.length > 0) {
     const coverSec = ctx.sections[coverBlocks[0].sectionIndex];
-    if (coverSec && coverSec.hasAnyPageNum) {
+    if (coverSec?.hasAnyPageNum) {
       const firstHasPage =
         coverSec.headers.some((h) => h.type === 'first' && h.hasPageField) ||
         coverSec.footers.some((f) => f.type === 'first' && f.hasPageField);

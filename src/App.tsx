@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   FileCheck2,
@@ -19,8 +20,8 @@ import type { GuideTopicId } from './components/PptaGuideView';
 import type { ToolHubId } from './components/ToolsHubView';
 import type { TutorialAudioController } from './components/TutorialView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { WelcomeTargetTab, WelcomeView } from './components/WelcomeView';
-import { TUTORIAL_CHAPTERS, TutorialTargetTab } from './data/tutorialChapters';
+import { type WelcomeTargetTab, WelcomeView } from './components/WelcomeView';
+import { TUTORIAL_CHAPTERS, type TutorialTargetTab } from './data/tutorialChapters';
 
 const DocumentWorkbenchView = lazy(() =>
   import('./components/DocumentWorkbenchView').then((m) => ({
@@ -186,7 +187,7 @@ export const App: React.FC = () => {
     if (audioRef.current) {
       audioRef.current.playbackRate = playbackRate;
     }
-  }, [playbackRate, chapterIndex]);
+  }, [playbackRate]);
 
   const selectChapter = (idx: number, autoPlay = true) => {
     const safeIdx = Math.max(0, Math.min(TUTORIAL_CHAPTERS.length - 1, idx));
@@ -356,7 +357,10 @@ export const App: React.FC = () => {
         src={activeChapter.audioSrc}
         preload="none"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => {
+          setDuration(e.currentTarget.duration);
+          e.currentTarget.playbackRate = playbackRate;
+        }}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => {

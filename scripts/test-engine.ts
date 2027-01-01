@@ -266,7 +266,7 @@ async function runAdversarialEdgeCaseTests() {
   }
 
   const sec2 = ctx1.sections[1];
-  expect('Adversarial', Boolean(sec2 && sec2.isLandscape && (sec2.widthCm ?? 0) > 28), 'Landscape section remains landscape A4');
+  expect('Adversarial', Boolean(sec2?.isLandscape && (sec2.widthCm ?? 0) > 28), 'Landscape section remains landscape A4');
 
   const capPara = ctx1.paragraphs.find((p) => p.trimmed.startsWith('Tabel 1'));
   expect('Adversarial', capPara?.trimmed === 'Tabel 1  Hasil pengukuran pertumbuhan tanaman selada hidroponik', 'Double-space table caption preserved');
@@ -279,7 +279,7 @@ async function runAdversarialEdgeCaseTests() {
   }
 
   const splitPara = ctx1.paragraphs.find((p) => p.trimmed.includes('Pengujian dilakukan'));
-  expect('Adversarial', Boolean(splitPara && splitPara.trimmed.includes('20 °C') && splitPara.trimmed.includes('(Wijaya 2024)')), 'Split-run citation and Celsius fixed');
+  expect('Adversarial', Boolean(splitPara?.trimmed.includes('20 °C') && splitPara.trimmed.includes('(Wijaya 2024)')), 'Split-run citation and Celsius fixed');
 
   const pass2 = await formatDocxToPpta(pass1Buf, DEFAULT_FMT_OPTS);
   const pass2Buf = await pass2.blob.arrayBuffer();

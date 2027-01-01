@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { renderAsync } from 'docx-preview';
 import {
   AlertCircle,
@@ -12,7 +13,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { prepareDocxBufferForWebPreview } from '../engine/docxPreviewHelper';
-import { PptaTemplateData, generatePptaTemplateDocx } from '../engine/pptaGenerator';
+import { type PptaTemplateData, generatePptaTemplateDocx } from '../engine/pptaGenerator';
 import { WasmPdfPreviewPane } from './WasmPdfPreviewPane';
 
 interface GeneratedDocxPreviewProps {
